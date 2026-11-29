@@ -6,7 +6,7 @@ import { useDiscreet } from "@/lib/discreet";
 import type { Holding } from "@/lib/types";
 import { Card, pnlClass } from "./ui";
 
-type SortKey = "symbol" | "quantity" | "cost" | "value" | "perf" | "weight";
+type SortKey = "symbol" | "quantity" | "cost" | "value" | "day" | "perf" | "weight";
 type Sort = { key: SortKey; desc: boolean };
 
 function sortValue(h: Holding, key: Exclude<SortKey, "symbol">): number {
@@ -15,6 +15,8 @@ function sortValue(h: Holding, key: Exclude<SortKey, "symbol">): number {
       return h.quantity;
     case "cost":
       return h.costBasis;
+    case "day":
+      return h.dayChangePercent;
     case "perf":
       return h.unrealizedPLPercent;
     case "value":
@@ -75,13 +77,14 @@ export function HoldingsTable({ holdings, currency }: { holdings: Holding[]; cur
         <p className="text-sm text-zinc-500">Noch keine offenen Positionen. Erfasse einen Kauf, um loszulegen.</p>
       ) : (
         <div className="-mx-4 overflow-x-auto px-4">
-          <table className={`w-full text-sm tabular-nums ${discreet ? "min-w-[320px]" : "min-w-[520px]"}`}>
+          <table className={`w-full text-sm tabular-nums ${discreet ? "min-w-[380px]" : "min-w-[600px]"}`}>
             <thead className="text-left text-xs text-zinc-500">
               <tr>
                 <SortHeader label="Titel" sortKey="symbol" align="left" {...header} />
                 {!discreet && <SortHeader label="Anzahl" sortKey="quantity" {...header} />}
                 {!discreet && <SortHeader label="Einstand" sortKey="cost" {...header} />}
                 {!discreet && <SortHeader label="Wert" sortKey="value" {...header} />}
+                <SortHeader label="Heute" sortKey="day" {...header} />
                 <SortHeader label="Perf." sortKey="perf" {...header} />
                 <SortHeader label="Anteil" sortKey="weight" {...header} />
               </tr>
@@ -96,6 +99,7 @@ export function HoldingsTable({ holdings, currency }: { holdings: Holding[]; cur
                   {!discreet && <td className="py-1.5 pl-3 text-right">{h.quantity.toLocaleString("de-CH")}</td>}
                   {!discreet && <td className="py-1.5 pl-3 text-right text-zinc-500">{m(h.costBasis)}</td>}
                   {!discreet && <td className="py-1.5 pl-3 text-right">{m(h.marketValue)}</td>}
+                  <td className={`py-1.5 pl-3 text-right ${pnlClass(h.dayChangePercent)}`}>{formatPercent(h.dayChangePercent)}</td>
                   <td className={`py-1.5 pl-3 text-right ${pnlClass(h.unrealizedPLPercent)}`}>{formatPercent(h.unrealizedPLPercent)}</td>
                   <td className="py-1.5 pl-3 text-right text-xs text-zinc-500">{(h.weight * 100).toFixed(1)}%</td>
                 </tr>

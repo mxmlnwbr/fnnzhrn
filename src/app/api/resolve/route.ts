@@ -16,6 +16,7 @@ export async function POST(request: NextRequest) {
       name: typeof l.name === "string" ? l.name.slice(0, 100) : undefined,
       isin: String(l.isin ?? ""),
       currency: String(l.currency ?? ""),
+      ...(l.crypto === true ? { crypto: true } : {}),
     }))
     .slice(0, 500);
   try {

@@ -205,7 +205,25 @@
     th:first-child, td:first-child { padding-left: 0; }
     th:last-child, td:last-child { padding-right: 0; }
     th.r, td.r { text-align: right; }
-    .table-wrap { overflow-x: auto; margin: 0 -16px; padding: 0 16px; }
+    /* Wide tables scroll sideways on narrow screens; a shadow at the edge shows there is more. */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 0 -16px;
+      padding: 0 16px;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-x: contain;
+      background:
+        linear-gradient(to right, var(--card) 30%, transparent) left center / 32px 100% no-repeat local,
+        linear-gradient(to left, var(--card) 30%, transparent) right center / 32px 100% no-repeat local,
+        radial-gradient(farthest-side at 0 50%, color-mix(in srgb, var(--fg) 22%, transparent), transparent) left center / 12px 100% no-repeat scroll,
+        radial-gradient(farthest-side at 100% 50%, color-mix(in srgb, var(--fg) 22%, transparent), transparent) right center / 12px 100% no-repeat scroll;
+    }
+    th.sort { padding: 0; }
+    th.sort button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 6px 8px; cursor: pointer; text-align: inherit; }
+    th.sort:first-child button { padding-left: 0; }
+    th.sort:last-child button { padding-right: 0; }
+    th.sort button:hover, th.sort[aria-sort="ascending"] button, th.sort[aria-sort="descending"] button { color: var(--fg); }
+    th.sort button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     .sym { font-weight: 600; }
     .sub { display: block; color: var(--muted); font-size: 0.75rem; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     tr.mine td:first-child { box-shadow: inset 3px 0 0 var(--accent); padding-left: 8px; }
@@ -731,6 +749,14 @@
       t.draw = function () {
         if (!t.data) return;
         t.body.innerHTML = render(t.data);
+        // Every table may get wider than a phone; those not already in one scroll sideways in a wrapper.
+        Array.prototype.forEach.call(t.body.querySelectorAll('table'), function (table) {
+          if (table.parentElement.classList.contains('table-wrap')) return;
+          var wrap = document.createElement('div');
+          wrap.className = 'table-wrap';
+          table.parentNode.insertBefore(wrap, table);
+          wrap.appendChild(table);
+        });
         t.shown = true;
       };
       tiles[id] = t;
@@ -808,28 +834,74 @@
       var year = new Date().getFullYear();
       var html = '<div class="kpis">' +
         kpi('Depotwert', money(d.marketValue, cur), d.cash ? 'mit Cash ' + money(d.netWorth, cur) : '<span class="muted">ohne Cash</span>') +
-        kpi('Gewinn/Verlust', money(d.unrealizedPL, cur, true), pct(d.costBasis ? (d.unrealizedPL / d.costBasis) * 100 : null) + ' · Einstand ' + money(d.costBasis, cur)) +
+        kpi('Gewinn/Verlust', money(d.unrealizedPL, cur, true), pct(d.costBasis ? (d.unrealizedPL / d.costBasis) * 100 : null) + ' · Einstand ' + money(d.costBasis, cur) +
+          '<br><span class="muted small">Kursgewinn der Titel im Depot, ohne Dividenden und Verkäufe</span>') +
         kpi('Heute', money(d.dayChange, cur, true), pct(d.dayChangePercent)) +
-        kpi('Seit Jahresbeginn', d.ytd == null ? '<span class="muted">–</span>' : money(d.ytd, cur, true), d.ytd == null ? '<span class="muted">Kurs per 1.1. fehlt</span>' : pct(d.ytdPercent)) +
+        kpi('Seit Jahresbeginn', d.ytd == null ? '<span class="muted">–</span>' : (d.ytdEstimated && d.ytdEstimated.length ? '≈ ' : '') + money(d.ytd, cur, true),
+          d.ytd == null ? '<span class="muted">Kurs per 1.1. fehlt</span>' : pct(d.ytdPercent) +
+            (d.ytdEstimated && d.ytdEstimated.length ? '<br><span class="muted small">Ohne Kurs per 1.1., zum Einstand gerechnet: ' + d.ytdEstimated.map(esc).join(', ') + '</span>' : '')) +
         kpi('Dividenden ' + year, money(d.dividendsYtd, cur), 'seit Beginn ' + money(d.dividendsTotal, cur)) +
         '</div>';
       var withoutPrice = d.holdings.filter(function (h) { return !(h.price > 0); }).length;
       if (withoutPrice) html += '<p class="small muted" style="margin:-6px 0 10px">' + withoutPrice + ' Titel ohne Kurs – Depotwert und Gewinn/Verlust sind unvollständig.</p>';
       html += '<div class="table-wrap"><table><thead><tr>' +
-        '<th>Aktie</th><th class="r">Anzahl</th><th class="r">Kaufkurs Ø</th><th class="r">Aktuell</th><th class="r">Heute</th>' +
-        '<th class="r">G/V ' + esc(cur) + '</th><th class="r">G/V %</th><th>Anteil</th></tr></thead><tbody>';
-      d.holdings.forEach(function (h) {
+        sortHead('Aktie', 'symbol') + '<th class="r">Anzahl</th><th class="r">Kaufkurs Ø</th><th class="r">Aktuell</th>' +
+        sortHead('Heute', 'day', 'r') + sortHead('Wert ' + cur, 'value', 'r') + sortHead('G/V ' + cur, 'pl', 'r') + sortHead('G/V %', 'plPct', 'r') +
+        sortHead('Anteil', 'weight') + '</tr></thead><tbody>';
+      sortedHoldings(d.holdings).forEach(function (h) {
         var priced = h.price > 0;
         html += '<tr><td><span class="sym">' + esc(h.symbol) + '</span><span class="sub">' + esc(h.name) + '</span></td>' +
           '<td class="r num">' + num(h.quantity, h.quantity % 1 ? 2 : 0) + '</td>' +
           '<td class="r num">' + num(h.avgCost) + ' <span class="muted small">' + esc(h.currency) + '</span></td>' +
           '<td class="r num">' + (priced ? num(h.price) + ' <span class="muted small">' + esc(h.currency) + '</span>' : '<span class="muted">kein Kurs</span>') + '</td>' +
           '<td class="r">' + (priced ? pct(h.dayChangePercent) : '<span class="muted">–</span>') + '</td>' +
+          '<td class="r">' + (priced ? money(h.marketValue, '') : '<span class="muted">–</span>') + '</td>' +
           '<td class="r">' + (priced ? money(h.unrealizedPL, '', true) : '<span class="muted">–</span>') + '</td>' +
           '<td class="r">' + (priced ? pct(h.unrealizedPLPercent) : '<span class="muted">–</span>') + '</td>' +
           '<td><div style="display:flex;align-items:center;gap:8px"><div class="bar" style="flex:1"><span style="width:' + h.weight.toFixed(1) + '%"></span></div><span class="num small">' + nf(1).format(h.weight) + ' %</span></div></td></tr>';
       });
       return html + '</tbody></table></div>';
+    });
+    // Sorting of the holdings, remembered on this device. A new column starts high to low (names A to Z).
+    var DEPOT_SORT = {
+      symbol: function (h) { return h.symbol; },
+      day: function (h) { return h.price > 0 ? h.dayChangePercent : null; },
+      value: function (h) { return h.marketValue; },
+      pl: function (h) { return h.price > 0 ? h.unrealizedPL : null; },
+      plPct: function (h) { return h.price > 0 ? h.unrealizedPLPercent : null; },
+      weight: function (h) { return h.weight; },
+    };
+    ui.depotSort = { key: 'weight', desc: true };
+    try {
+      var savedSort = JSON.parse(localStorage.getItem(STORE + ':depotSort') || 'null');
+      if (savedSort && DEPOT_SORT[savedSort.key]) ui.depotSort = { key: savedSort.key, desc: !!savedSort.desc };
+    } catch (err) { /* ignore */ }
+    function sortHead(label, key, cls) {
+      var active = ui.depotSort.key === key;
+      var arrow = active ? (ui.depotSort.desc ? ' ▼' : ' ▲') : '';
+      return '<th class="sort' + (cls ? ' ' + cls : '') + '" aria-sort="' + (active ? (ui.depotSort.desc ? 'descending' : 'ascending') : 'none') + '">' +
+        '<button type="button" data-sort="' + key + '">' + esc(label) + arrow + '</button></th>';
+    }
+    function sortedHoldings(holdings) {
+      var get = DEPOT_SORT[ui.depotSort.key], dir = ui.depotSort.desc ? -1 : 1;
+      return holdings.slice().sort(function (a, b) {
+        var x = get(a), y = get(b);
+        // Titles without a price go last either way.
+        if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+        return dir * (typeof x === 'string' ? x.localeCompare(y) : x - y);
+      });
+    }
+    $('#t-depot .tile-body').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-sort]');
+      if (!b) return;
+      var key = b.getAttribute('data-sort');
+      ui.depotSort = ui.depotSort.key === key ? { key: key, desc: !ui.depotSort.desc } : { key: key, desc: key !== 'symbol' };
+      try { localStorage.setItem(STORE + ':depotSort', JSON.stringify(ui.depotSort)); } catch (err) { /* ignore */ }
+      var wrap = $('#t-depot .table-wrap'), left = wrap ? wrap.scrollLeft : 0;
+      tiles['t-depot'].draw();
+      // Keep the table where it was scrolled to, so the tapped column stays in view.
+      wrap = $('#t-depot .table-wrap');
+      if (wrap) wrap.scrollLeft = left;
     });
     $('[data-depot-group]').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-depot]');

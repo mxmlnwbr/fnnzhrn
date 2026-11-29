@@ -26,6 +26,8 @@ export interface DepotOverview {
   /** Gain since 1 January: value now minus value then, net of buys and sells this year (dividends excluded). */
   ytd: number | null;
   ytdPercent: number | null;
+  /** Symbols held on 1 January without a price then, counted at their cost instead, so `ytd` is an estimate. */
+  ytdEstimated: string[];
   dividendsYtd: number;
   dividendsTotal: number;
 }
@@ -54,12 +56,16 @@ export function depotOverview(
   const thisYear = sortTransactions(transactions).filter((t) => t.date >= yearStart && t.type !== "fee");
   const before = buildPositions(transactions.filter((t) => t.date < yearStart));
   let startValue = 0;
-  let missingStart = false;
+  const ytdEstimated: string[] = [];
   for (const [symbol, p] of before) {
     if (p.quantity === 0) continue;
     const price = yearStartPrices[symbol];
-    if (price == null) missingStart = true;
-    else startValue += p.quantity * price * rate(symbol);
+    if (price != null) startValue += p.quantity * price * rate(symbol);
+    else {
+      // Without a price on 1 January (Yahoo has none for some ETPs), the position counts at its cost.
+      ytdEstimated.push(symbol);
+      startValue += p.cost * rate(symbol);
+    }
   }
   let bought = 0;
   let sold = 0;
@@ -70,7 +76,8 @@ export function depotOverview(
     else if (t.type === "sell") sold += (amount - t.fees) * rate(t.symbol);
     else if (t.type === "dividend") dividendsYtd += amount * rate(t.symbol);
   }
-  const ytd = missingStart ? null : s.marketValue - startValue - bought + sold;
+  // Nothing held on 1 January had a price: there is no starting point to measure from.
+  const ytd = ytdEstimated.length && ytdEstimated.length === [...before.values()].filter((p) => p.quantity !== 0).length ? null : s.marketValue - startValue - bought + sold;
   const invested = startValue + bought;
 
   return {
@@ -97,6 +104,7 @@ export function depotOverview(
     netWorth: s.netWorth,
     ytd,
     ytdPercent: ytd != null && invested ? (ytd / invested) * 100 : null,
+    ytdEstimated: ytd == null ? [] : ytdEstimated,
     dividendsYtd,
     dividendsTotal: s.dividends,
   };

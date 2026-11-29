@@ -122,7 +122,7 @@ export async function resolveTickers(listings: Listing[]): Promise<Record<string
 
   const found = await Promise.all(
     unresolved.map((l) => {
-      const coin = isCrypto(l.isin) && new RegExp(`^${l.symbol.replace(/[^A-Z0-9]/gi, "")}\\d*-USD$`, "i");
+      const coin = (l.crypto || isCrypto(l.isin)) && new RegExp(`^${l.symbol.replace(/[^A-Z0-9]/gi, "")}\\d*-USD$`, "i");
       // A search by name can find other securities, so only the listing's own symbol on any exchange counts.
       const sameSymbol = (s: string) => s.split(".")[0].toUpperCase() === l.symbol.toUpperCase();
       return searchSymbols(coin ? `${l.symbol}-USD` : l.isin || l.name!)
