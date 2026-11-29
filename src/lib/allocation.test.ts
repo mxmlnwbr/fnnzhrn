@@ -32,7 +32,8 @@ const quote = (symbol: string, type: string, name: string): Quote => ({
 describe("defaultClass", () => {
   it("reads the class from the quote type and fund name", () => {
     expect(defaultClass(quote("NESN.SW", "EQUITY", "Nestlé"))).toBe("Stocks");
-    expect(defaultClass(quote("VWRL.SW", "ETF", "Vanguard FTSE All-World UCITS ETF"))).toBe("Stocks");
+    expect(defaultClass(quote("VWRL.SW", "ETF", "Vanguard FTSE All-World UCITS ETF"))).toBe("Funds");
+    expect(defaultClass(quote("CSNDX.SW", "ETF", "iShares NASDAQ 100 UCITS ETF"))).toBe("Funds");
     expect(defaultClass(quote("IDTL.SW", "ETF", "iShares $ Treasury Bond 20+yr UCITS ETF"))).toBe("Bonds");
     expect(defaultClass(quote("VTIP", "ETF", "Vanguard Short-Term Inflation-Protected Securities ETF TIPS"))).toBe("Bonds");
     expect(defaultClass(quote("SCHH", "ETF", "Schwab U.S. REIT ETF"))).toBe("Real estate");
@@ -179,5 +180,16 @@ describe("positionSlices", () => {
       ["B", 100, 10],
     ]);
     expect(positionSlices(undefined)).toEqual([]);
+  });
+
+  it("puts stocks and equity funds together, largest first", () => {
+    const quotes = { A: quote("A", "EQUITY", "A"), Q: quote("Q", "ETF", "iShares NASDAQ 100 UCITS ETF") };
+    const classes = allocation([holding("A", "USD", 10, 100), holding("Q", "USD", 10, 300)], quotes, {}, {}, "class");
+    expect(classes.map((c) => c.key)).toEqual(["Funds", "Stocks"]);
+    const both = positionSlices(classes.find((c) => c.key === "Stocks"), classes.find((c) => c.key === "Funds"));
+    expect(both.map((s) => [s.key, s.share])).toEqual([
+      ["Q", 0.75],
+      ["A", 0.25],
+    ]);
   });
 });

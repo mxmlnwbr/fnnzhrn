@@ -1,9 +1,9 @@
 import type { Holding, Profile, Quote } from "./types";
 
-export const ASSET_CLASSES = ["Stocks", "Bonds", "Real estate", "Commodities", "Crypto", "Cash", "Other"] as const;
+export const ASSET_CLASSES = ["Stocks", "Funds", "Bonds", "Real estate", "Commodities", "Crypto", "Cash", "Other"] as const;
 export type AssetClass = (typeof ASSET_CLASSES)[number];
 
-/** Fund names give away what an ETF holds; anything else in a fund counts as stocks. */
+/** Fund names give away what an ETF holds; any other fund (e.g. a Nasdaq-100 or world ETF) is its own class. */
 const FUND_KEYWORDS: [RegExp, AssetClass][] = [
   [/bond|treasury|tips\b|gilt|govt|government|aggregate|corporate|obligation|anleihe|money market|t-bill/i, "Bonds"],
   [/reit|real estate|property|immobil/i, "Real estate"],
@@ -16,7 +16,7 @@ export function defaultClass(quote: Pick<Quote, "type" | "name"> | undefined): A
   if (quote.type === "CRYPTOCURRENCY") return "Crypto";
   if (quote.type === "EQUITY") return "Stocks";
   if (quote.type === "ETF" || quote.type === "MUTUALFUND") {
-    return FUND_KEYWORDS.find(([re]) => re.test(quote.name))?.[1] ?? "Stocks";
+    return FUND_KEYWORDS.find(([re]) => re.test(quote.name))?.[1] ?? "Funds";
   }
   return "Other";
 }
@@ -179,9 +179,12 @@ export function rebalance(
   return { rows, trades, unplaced, total };
 }
 
-/** One slice per position of a group (an asset class), with shares of that group instead of the portfolio. */
-export function positionSlices(group: Slice | undefined): Slice[] {
-  const positions = group?.positions ?? [];
+/**
+ * One slice per position of one or more groups (asset classes), with shares of those groups instead of the
+ * portfolio.
+ */
+export function positionSlices(...groups: (Slice | undefined)[]): Slice[] {
+  const positions = groups.flatMap((g) => g?.positions ?? []).sort((a, b) => b.value - a.value);
   const total = positions.reduce((s, p) => s + p.value, 0);
   return positions.map((p) => ({ key: p.symbol, value: p.value, share: total ? p.value / total : 0, positions: [p] }));
 }
