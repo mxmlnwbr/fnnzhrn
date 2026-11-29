@@ -224,6 +224,11 @@
     th.sort:last-child button { padding-right: 0; }
     th.sort button:hover, th.sort[aria-sort="ascending"] button, th.sort[aria-sort="descending"] button { color: var(--fg); }
     th.sort button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    /* Arrows of the tables sorted in the browser (Mein Depot writes its own). */
+    th.auto button::after { content: ' ↕'; opacity: 0.4; }
+    th.auto[aria-sort="ascending"] button::after { content: ' ▲'; opacity: 1; }
+    th.auto[aria-sort="descending"] button::after { content: ' ▼'; opacity: 1; }
+    table.sorted tr { box-shadow: none !important; }
     .sym { font-weight: 600; }
     .sub { display: block; color: var(--muted); font-size: 0.75rem; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     tr.mine td:first-child { box-shadow: inset 3px 0 0 var(--accent); padding-left: 8px; }
@@ -757,10 +762,90 @@
           table.parentNode.insertBefore(wrap, table);
           wrap.appendChild(table);
         });
+        sortable(id, t.body);
         t.shown = true;
       };
       tiles[id] = t;
       return t;
+    }
+
+    // ================= Sortieren =================
+    // Every other table with a header sorts by a click on a column: numbers largest first, text A–Z, a third click
+    // brings back the tile's own order. The choice is remembered per tile on this device and survives refreshes.
+    var sorts = {};
+    try { sorts = JSON.parse(localStorage.getItem(STORE + ':sort')) || {}; } catch (e) { /* ignore */ }
+    function rememberSorts() {
+      try { localStorage.setItem(STORE + ':sort', JSON.stringify(sorts)); } catch (e) { /* ignore */ }
+    }
+    var collator = new Intl.Collator('de-CH', { sensitivity: 'base', numeric: true });
+    var UNITS = { 'Bio.': 1e12, 'Mrd.': 1e9, 'Mio.': 1e6 };
+    // A cell's value: its data-s if set, else the number it shows (without the line below it or the
+    // currency), else its text; "–" and empty cells are null and always go last.
+    function cellValue(td) {
+      if (!td) return null;
+      if (td.hasAttribute('data-s')) {
+        var raw = td.getAttribute('data-s');
+        return raw === '' ? null : isNaN(+raw) ? raw.toLowerCase() : +raw;
+      }
+      var c = td.cloneNode(true);
+      $$('.sub, .small', c).forEach(function (x) { x.parentNode.removeChild(x); });
+      var text = c.textContent.replace(/\s+/g, ' ').trim().replace(/^</, '').trim();
+      if (!text || text === '–') return null;
+      var m = text.match(/^([+−-]?)\s*(\d[\d’']*(?:\.\d+)?)\s*(Bio\.|Mrd\.|Mio\.)?/);
+      if (m) return (m[1] && m[1] !== '+' ? -1 : 1) * parseFloat(m[2].replace(/[’']/g, '')) * (UNITS[m[3]] || 1);
+      return text.toLowerCase();
+    }
+    function compare(a, b) {
+      if (a === b) return 0;
+      if (a == null) return 1;
+      if (b == null) return -1;
+      if (typeof a === 'number' && typeof b === 'number') return a - b;
+      if (typeof a === 'number') return -1;
+      if (typeof b === 'number') return 1;
+      return collator.compare(a, b);
+    }
+    function applySort(id, table) {
+      var tbody = table.tBodies[0];
+      var rows = Array.prototype.slice.call(tbody.rows);
+      var st = sorts[id];
+      var ths = $$('thead th', table);
+      if (st && !(ths[st.c] && ths[st.c].querySelector('button'))) st = null;
+      ths.forEach(function (th, i) {
+        if (st && i === st.c) th.setAttribute('aria-sort', st.d > 0 ? 'ascending' : 'descending');
+        else th.removeAttribute('aria-sort');
+      });
+      table.classList.toggle('sorted', !!st);
+      rows.sort(function (a, b) {
+        if (!st) return a.dataset.i - b.dataset.i;
+        var va = cellValue(a.cells[st.c]), vb = cellValue(b.cells[st.c]);
+        // Missing values stay last in both directions; ties keep the tile's own order.
+        if (va == null || vb == null) return compare(va, vb) || a.dataset.i - b.dataset.i;
+        return st.d * compare(va, vb) || a.dataset.i - b.dataset.i;
+      });
+      rows.forEach(function (r) { tbody.appendChild(r); });
+    }
+    function sortable(id, body) {
+      $$('table', body).forEach(function (table) {
+        // Mein Depot sorts on the server's numbers itself (th.sort with data-sort buttons).
+        if (!table.tHead || !table.tBodies[0] || table.tHead.querySelector('th.sort')) return;
+        Array.prototype.forEach.call(table.tBodies[0].rows, function (r, i) { r.dataset.i = i; });
+        $$('thead th', table).forEach(function (th, i) {
+          if (!th.textContent.trim()) return;
+          th.classList.add('sort', 'auto');
+          th.innerHTML = '<button type="button" title="Sortieren">' + th.innerHTML + '</button>';
+          th.firstChild.addEventListener('click', function () {
+            var st = sorts[id];
+            var numeric = Array.prototype.some.call(table.tBodies[0].rows, function (r) { return typeof cellValue(r.cells[i]) === 'number'; });
+            var first = numeric ? -1 : 1;
+            if (!st || st.c !== i) sorts[id] = { c: i, d: first };
+            else if (st.d === first) sorts[id] = { c: i, d: -first };
+            else delete sorts[id];
+            rememberSorts();
+            applySort(id, table);
+          });
+        });
+        applySort(id, table);
+      });
     }
 
     // Market chips at the start of a chip group; `sep` draws a line before the group's other controls.
@@ -1229,7 +1314,7 @@
         var ch = CHANGE[c.type];
         html += '<tr><td class="sym">' + esc(titleCase(c.name)) + '</td><td><span class="pill ' + ch[1] + '">' + ch[0] + '</span></td>' +
           '<td class="r">' + (c.type === 'new' ? '<span class="muted">–</span>' : pct(c.deltaPct, 0)) + '</td>' +
-          '<td class="r num">' + (c.type === 'exit' ? '<span class="muted">vorher ' + cap(c.value) + '</span>' : cap(c.value)) + '</td>' +
+          '<td class="r num"' + (c.type === 'exit' ? ' data-s="0"' : '') + '>' + (c.type === 'exit' ? '<span class="muted">vorher ' + cap(c.value) + '</span>' : cap(c.value)) + '</td>' +
           '<td class="r num">' + (c.share != null ? nf(1).format(c.share) + ' %' : '–') + '</td></tr>';
       });
       return html + '</tbody></table></div>';
@@ -1273,7 +1358,7 @@
           '<td class="r num">' + (ok ? num(r.price) + ' <span class="muted small">' + esc(r.q.currency) + '</span>' : '–') + '</td>' +
           '<td class="r">' + (ok ? pct(r.q.chg.d) : '–') + '</td>' +
           '<td class="r num">' + (r.w.target ? '&lt; ' + num(+r.w.target) : '–') + '</td>' +
-          '<td class="r">' + (r.dist == null ? '–' : r.dist <= 0 ? '<span class="up num">erreicht</span>' : '<span class="num">' + nf(1).format(r.dist) + ' % darüber</span>') + '</td>' +
+          '<td class="r" data-s="' + (r.dist == null ? '' : r.dist) + '">' + (r.dist == null ? '–' : r.dist <= 0 ? '<span class="up num">erreicht</span>' : '<span class="num">' + nf(1).format(r.dist) + ' % darüber</span>') + '</td>' +
           '<td class="r num">' + (r.w.fair ? num(+r.w.fair) : '–') + '</td>' +
           '<td class="r">' + pct(r.fairGap, 0) + '</td>' +
           '<td>' + status + '</td></tr>';
