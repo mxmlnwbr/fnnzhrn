@@ -12,6 +12,7 @@ import { buttonClass, Card, inputClass, segmentClass } from "./ui";
 /** Each asset class keeps its colour in every view, so the colour follows the class, not its rank. */
 const CLASS_COLORS: Record<string, string> = {
   Stocks: "var(--series-1)",
+  Funds: "var(--series-7)",
   "Real estate": "var(--series-2)",
   Bonds: "var(--series-3)",
   Commodities: "var(--series-4)",
@@ -46,6 +47,7 @@ const MIN_POSITION_SHARE = 0.005;
  */
 const LABELS: Record<string, string> = {
   Stocks: "Aktien",
+  Funds: "ETF / Fonds",
   Bonds: "Anleihen",
   "Real estate": "Immobilien",
   Commodities: "Rohstoffe",
@@ -186,8 +188,11 @@ export function AllocationCard({
   const legend = by === "position" ? [...new Set(slices.flatMap((s) => (s.key === "Other" ? [] : [s.positions[0]?.sector ?? "Cash"])))] : [];
   const total = classes.reduce((s, c) => s + c.value, 0);
 
-  // Rebalancing happens between the stock positions; the other classes stay as they are.
-  const stocks = useMemo(() => positionSlices(classes.find((c) => c.key === "Stocks")), [classes]);
+  // Rebalancing happens between the stock and equity-fund positions; the other classes stay as they are.
+  const stocks = useMemo(
+    () => positionSlices(classes.find((c) => c.key === "Stocks"), classes.find((c) => c.key === "Funds")),
+    [classes],
+  );
   // Targets of positions no longer held (or older per-class targets) don't count.
   const stockTargets = useMemo(
     () => Object.fromEntries(stocks.filter((s) => (targets[s.key] ?? 0) > 0).map((s) => [s.key, targets[s.key]])),
@@ -361,7 +366,7 @@ export function AllocationCard({
           {by === "class" && <p className="mt-2 text-xs text-zinc-500">Öffne eine Klasse, um einen Titel einer anderen zuzuordnen.</p>}
         </>
       ) : stocks.length === 0 ? (
-        <p className="text-sm text-zinc-500">Erfasse Aktienpositionen, um zwischen ihnen umzuschichten.</p>
+        <p className="text-sm text-zinc-500">Erfasse Aktien- oder ETF-Positionen, um zwischen ihnen umzuschichten.</p>
       ) : (
         <>
           <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -393,7 +398,7 @@ export function AllocationCard({
           <table className="w-full text-sm tabular-nums">
             <thead className="text-left text-xs text-zinc-500">
               <tr>
-                <th className="py-1.5 font-medium">{plural(stocks.length, "Aktie", "Aktien")}</th>
+                <th className="py-1.5 font-medium">{plural(stocks.length, "Titel", "Titel")}</th>
                 <th className="py-1.5 text-right font-medium">Jetzt</th>
                 <th className="py-1.5 pl-3 text-right font-medium">Ziel</th>
                 <th className="py-1.5 pl-3 text-right font-medium">{mode === "full" ? "Kauf / Verkauf" : "Kauf"}</th>
@@ -449,7 +454,7 @@ export function AllocationCard({
               <button
                 className={`${buttonClass} py-0.5 text-xs`}
                 onClick={() => onTargetsChange(Object.fromEntries(stocks.map((s) => [s.key, equalWeight])))}
-                title={`Allen ${plural(stocks.length, "Aktie", "Aktien")} das gleiche Gewicht geben`}
+                title={`Allen ${plural(stocks.length, "Titel", "Titel")} das gleiche Gewicht geben`}
               >
                 Gleich gewichtet · je {+equalWeight.toFixed(2)}%
               </button>
@@ -501,7 +506,7 @@ export function AllocationCard({
                 </ul>
               )}
               <p className="mt-2 text-xs text-zinc-500">
-                Die Ziele sind Anteile an deinen Aktien; Konten und andere Klassen bleiben, wie sie sind. Stückzahlen sind abgerundet,
+                Die Ziele sind Anteile an deinen Aktien und Aktien-ETFs; Konten und andere Klassen bleiben, wie sie sind. Stückzahlen sind abgerundet,
                 Gebühren und Steuern nicht eingerechnet.
               </p>
             </div>
