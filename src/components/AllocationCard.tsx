@@ -5,8 +5,10 @@ import { Pie, PieChart, ResponsiveContainer } from "recharts";
 import { allocation, ASSET_CLASSES, defaultClass, foldSmall, industries, positionSlices, rebalance, type Slice, topSlices } from "@/lib/allocation";
 import { formatMoney } from "@/lib/currency";
 import { useDiscreet } from "@/lib/discreet";
+import { HELP } from "@/lib/metric-help";
 import type { Holding, Quote } from "@/lib/types";
 import { useProfiles } from "@/lib/useProfiles";
+import { InfoHint } from "./InfoHint";
 import { buttonClass, Card, inputClass, segmentClass } from "./ui";
 
 /** Each asset class keeps its colour in every view, so the colour follows the class, not its rank. */
@@ -225,7 +227,7 @@ export function AllocationCard({
 
   if (total <= 0) {
     return (
-      <Card title="Aufteilung">
+      <Card title="Aufteilung" hint={HELP.allocation}>
         <p className="text-sm text-zinc-500">Erfasse Positionen oder Konten, um zu sehen, wie dein Geld verteilt ist.</p>
       </Card>
     );
@@ -234,6 +236,7 @@ export function AllocationCard({
   return (
     <Card
       title="Aufteilung"
+      hint={HELP.allocation}
       action={
         <Tabs
           value={tab}
@@ -399,9 +402,22 @@ export function AllocationCard({
             <thead className="text-left text-xs text-zinc-500">
               <tr>
                 <th className="py-1.5 font-medium">{plural(stocks.length, "Titel", "Titel")}</th>
-                <th className="py-1.5 text-right font-medium">Jetzt</th>
-                <th className="py-1.5 pl-3 text-right font-medium">Ziel</th>
-                <th className="py-1.5 pl-3 text-right font-medium">{mode === "full" ? "Kauf / Verkauf" : "Kauf"}</th>
+                <th className="py-1.5 text-right font-medium">
+                  <span className="inline-flex items-center gap-1">
+                    Jetzt <InfoHint title="Jetzt">{HELP.rebalanceNow}</InfoHint>
+                  </span>
+                </th>
+                <th className="py-1.5 pl-3 text-right font-medium">
+                  <span className="inline-flex items-center gap-1">
+                    Ziel <InfoHint title="Ziel">{HELP.rebalanceTarget}</InfoHint>
+                  </span>
+                </th>
+                <th className="py-1.5 pl-3 text-right font-medium">
+                  <span className="inline-flex items-center gap-1">
+                    {mode === "full" ? "Kauf / Verkauf" : "Kauf"}{" "}
+                    <InfoHint title={mode === "full" ? "Kauf / Verkauf" : "Kauf"}>{HELP.rebalanceTrade}</InfoHint>
+                  </span>
+                </th>
               </tr>
             </thead>
             <tbody>

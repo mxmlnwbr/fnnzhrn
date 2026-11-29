@@ -5,6 +5,7 @@ import { formatMoney } from "@/lib/currency";
 import { useDiscreet } from "@/lib/discreet";
 import { CUSTODY_KEY, type IncomeOverview, type IncomeRow } from "@/lib/portfolio";
 import type { Quote } from "@/lib/types";
+import { HELP } from "@/lib/metric-help";
 import { Card, segmentClass } from "./ui";
 
 type View = "year" | "position";
@@ -96,7 +97,7 @@ export function DividendCard({ overview, quotes, currency }: { overview: IncomeO
   const payments = (r: IncomeRow) => `${r.count} ${r.count === 1 ? "Zahlung" : "Zahlungen"}`;
 
   return (
-    <Card title="Dividenden" action={d.byYear.length > 0 && <ViewToggle view={view} onChange={setView} />}>
+    <Card title="Dividenden" hint={HELP.dividends} action={d.byYear.length > 0 && <ViewToggle view={view} onChange={setView} />}>
       {d.byYear.length === 0 ? (
         <p className="text-sm text-zinc-500">Noch keine Dividenden. Erfasse eine Dividende oder importiere eine Swissquote-CSV.</p>
       ) : (
@@ -140,7 +141,7 @@ export function FeeCard({ overview, quotes, currency }: { overview: IncomeOvervi
   };
 
   return (
-    <Card title="Gebühren" action={f.total > 0 && <ViewToggle view={view} onChange={setView} />}>
+    <Card title="Gebühren" hint={HELP.fees} action={f.total > 0 && <ViewToggle view={view} onChange={setView} />}>
       {f.trades === 0 && f.custody === 0 ? (
         <p className="text-sm text-zinc-500">Noch keine Trades oder Depotgebühren.</p>
       ) : (

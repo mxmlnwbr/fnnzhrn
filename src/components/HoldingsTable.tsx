@@ -4,6 +4,8 @@ import { useState } from "react";
 import { formatMoney, formatPercent } from "@/lib/currency";
 import { useDiscreet } from "@/lib/discreet";
 import type { Holding } from "@/lib/types";
+import { HELP } from "@/lib/metric-help";
+import { InfoHint } from "./InfoHint";
 import { Card, pnlClass } from "./ui";
 
 type SortKey = "symbol" | "quantity" | "cost" | "value" | "day" | "perf" | "weight";
@@ -34,12 +36,15 @@ function sortHoldings(holdings: Holding[], { key, desc }: Sort): Holding[] {
 
 function SortHeader({
   label,
+  hint,
   sortKey,
   sort,
   onSort,
   align = "right",
 }: {
   label: string;
+  /** Explanation behind a «?» after the label; beside the sort button, as a button can't hold another. */
+  hint?: string;
   sortKey: SortKey;
   sort: Sort;
   onSort: (key: SortKey) => void;
@@ -48,7 +53,7 @@ function SortHeader({
   const active = sort.key === sortKey;
   return (
     <th
-      className={`py-2 font-medium ${align === "right" ? "pl-3 text-right" : sortKey === "symbol" ? "" : "pl-3"}`}
+      className={`py-2 font-medium whitespace-nowrap ${align === "right" ? "pl-3 text-right" : sortKey === "symbol" ? "" : "pl-3"}`}
       aria-sort={active ? (sort.desc ? "descending" : "ascending") : "none"}
     >
       <button
@@ -58,6 +63,11 @@ function SortHeader({
         {label}
         <span className={`w-2 text-[10px] ${active ? "" : "invisible"}`}>{sort.desc ? "▼" : "▲"}</span>
       </button>
+      {hint && (
+        <span className="ml-0.5 inline-flex align-middle">
+          <InfoHint title={label}>{hint}</InfoHint>
+        </span>
+      )}
     </th>
   );
 }
@@ -81,12 +91,12 @@ export function HoldingsTable({ holdings, currency }: { holdings: Holding[]; cur
             <thead className="text-left text-xs text-zinc-500">
               <tr>
                 <SortHeader label="Titel" sortKey="symbol" align="left" {...header} />
-                {!discreet && <SortHeader label="Anzahl" sortKey="quantity" {...header} />}
-                {!discreet && <SortHeader label="Einstand" sortKey="cost" {...header} />}
-                {!discreet && <SortHeader label="Wert" sortKey="value" {...header} />}
-                <SortHeader label="Heute" sortKey="day" {...header} />
-                <SortHeader label="Perf." sortKey="perf" {...header} />
-                <SortHeader label="Anteil" sortKey="weight" {...header} />
+                {!discreet && <SortHeader label="Anzahl" hint={HELP.quantity} sortKey="quantity" {...header} />}
+                {!discreet && <SortHeader label="Einstand" hint={HELP.cost} sortKey="cost" {...header} />}
+                {!discreet && <SortHeader label="Wert" hint={HELP.value} sortKey="value" {...header} />}
+                <SortHeader label="Heute" hint={HELP.dayChange} sortKey="day" {...header} />
+                <SortHeader label="Perf." hint={HELP.performance} sortKey="perf" {...header} />
+                <SortHeader label="Anteil" hint={HELP.weight} sortKey="weight" {...header} />
               </tr>
             </thead>
             <tbody>

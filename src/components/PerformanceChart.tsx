@@ -5,6 +5,7 @@ import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip,
 import { formatMoney, formatPercent } from "@/lib/currency";
 import { useDiscreet } from "@/lib/discreet";
 import { returnSeries, type HistoryPoint } from "@/lib/portfolio";
+import { HELP } from "@/lib/metric-help";
 import { Card, pnlClass, segmentClass } from "./ui";
 
 const RANGES = ["1M", "3M", "YTD", "1Y", "All"] as const;
@@ -41,6 +42,7 @@ export function PerformanceChart({ history, currency, loading }: { history: Hist
   return (
     <Card
       title="Entwicklung"
+      hint={HELP.history}
       action={
         <div className="flex gap-1">
           {RANGES.map((r) => (
