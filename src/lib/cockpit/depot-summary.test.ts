@@ -35,9 +35,23 @@ describe("depotOverview", () => {
     expect(o.dividendsTotal).toBeCloseTo(27);
   });
 
-  it("leaves the year-to-date figure out when a price on 1 January is missing", () => {
+  it("leaves the year-to-date figure out when nothing held on 1 January has a price then", () => {
     const o = depotOverview(transactions, [], "CHF", quotes, fx, { AAA: null }, today);
     expect(o.ytd).toBeNull();
     expect(o.ytdPercent).toBeNull();
+    expect(o.ytdEstimated).toEqual([]);
+  });
+
+  it("counts a position without a price on 1 January at its cost and says so", () => {
+    const withB = [
+      ...transactions,
+      tx({ symbol: "BBB", type: "buy", date: "2025-04-01", quantity: 4, price: 50, fees: 2 }),
+      tx({ symbol: "BBB", type: "sell", date: "2026-07-01", quantity: 4, price: 60 }),
+    ];
+    const both = { ...quotes, BBB: { symbol: "BBB", name: "Bbb", currency: "CHF", price: 61, previousClose: 61, changePercent: 0 } };
+    const o = depotOverview(withB, [], "CHF", both, fx, { AAA: 110, BBB: null }, today);
+    // As before, plus BBB: start at cost 202, sold for 240.
+    expect(o.ytd).toBeCloseTo(107.1 - 202 + 240);
+    expect(o.ytdEstimated).toEqual(["BBB"]);
   });
 });
