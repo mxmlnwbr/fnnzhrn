@@ -137,6 +137,9 @@ export function num(s: string | undefined): number {
 
 function parseRows(text: string): Row[] {
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
+  // The long export has the net amount's currency and the amount in the account's currency before
+  // the balance; the short one (13 columns) ends in "Saldo;Währung", one currency for both.
+  const short = splitLine(lines[0] ?? "").length <= 13;
   return lines.slice(1).map((line) => {
     const c = splitLine(line);
     const [, dd, mm, yyyy, clock] = /^(\d{2})[-.](\d{2})[-.](\d{4})\s*(.*)$/.exec(c[0]) ?? [];
@@ -152,9 +155,9 @@ function parseRows(text: string): Row[] {
       price: num(c[7]),
       costs: num(c[8]),
       net: num(c[10]),
-      currency: c[11] || c[14] || "",
-      balance: c[13] ?? "",
-      accountCurrency: c[14] ?? "",
+      currency: (short ? c[12] : c[11] || c[14]) || "",
+      balance: (short ? c[11] : c[13]) ?? "",
+      accountCurrency: (short ? c[12] : c[14]) ?? "",
     };
   });
 }
@@ -221,6 +224,8 @@ export interface Listing {
   name?: string;
   isin: string;
   currency: string;
+  /** A coin rather than a security, for exports that list crypto without a pseudo-ISIN (Yuh). */
+  crypto?: boolean;
 }
 
 /** Exchange suffixes to try for a listing traded in a currency, most likely first. */
@@ -237,8 +242,8 @@ const SUFFIXES: Record<string, string[]> = {
  * trade on SIX, US and Canadian ones under their plain ticker. Anything else (e.g. Irish-domiciled
  * ETFs) depends on where it was bought, which the trade currency hints at.
  */
-export function tickerCandidates({ symbol, isin, currency }: Listing): string[] {
-  if (isCrypto(isin)) return [`${symbol}-USD`];
+export function tickerCandidates({ symbol, isin, currency, crypto }: Listing): string[] {
+  if (crypto || isCrypto(isin)) return [`${symbol}-USD`];
   if (/^(CH|LI)/.test(isin)) return [`${symbol}.SW`];
   // North American listings under the plain ticker; a Canadian share bought in EUR is a Frankfurt line.
   if (isin.startsWith("US") || (isin.startsWith("CA") && currency === "USD")) return [symbol];

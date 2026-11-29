@@ -37,6 +37,20 @@ describe("parseYuhCsv", () => {
     expect(transactions[1]).toMatchObject({ symbol: "KO", type: "dividend", date: "2025-05-01", price: 19.8, fees: 5.94 });
   });
 
+  it("books capital gains as dividends and leaves goal and card rows out", () => {
+    const { transactions, unknown } = parseYuhCsv(
+      csv(
+        BUY_KO,
+        '26/12/2025;CASH_TRANSACTION_RELATED_OTHER;"""Coca-Cola Kapitalgewinne""";;;18.00;USD;;;;;0;;;;',
+        '31/05/2025;GOAL_AUTO_DEPOSIT;"""Wiederkehrende Einzahlung für «Steuern»""";;;700.00;CHF;;;"""Steuern""";;;;;;',
+        '27/07/2025;GOAL_WITHDRAWAL;"""Abhebung vom «Steuern»""";-1000.00;CHF;;;;;"""Steuern""";;;;;;',
+        '17/10/2026;CARD_TRANSACTION_OUT;"""SBB""";-20.00;CHF;;;**** 1234;"""LUZERN, CH""";"""SBB""";;0.0;;;;',
+      ),
+    );
+    expect(transactions[1]).toMatchObject({ symbol: "KO", type: "dividend", price: 18, fees: 0 });
+    expect(unknown).toEqual({});
+  });
+
   it("skips cash rows and reports dividends it can't place", () => {
     const { transactions, skipped, unknown } = parseYuhCsv(
       csv(
@@ -84,5 +98,25 @@ describe("yuhListings", () => {
   it("guesses the exchange from the trade currency", () => {
     expect(tickerCandidates({ symbol: "GEBN", isin: "", currency: "CHF" })).toEqual(["GEBN.SW", "GEBN"]);
     expect(tickerCandidates({ symbol: "INFR", isin: "", currency: "USD" })).toEqual(["INFR", "INFR.SW"]);
+  });
+
+  it("maps coins, Bloomberg-style tickers and share classes to Yahoo's form", () => {
+    const listings = yuhListings(
+      csv(
+        '20/01/2026;INVEST_ORDER_EXECUTED;"""0,01x Bitcoin""";-904.90;USD;;;;;;;8.96;BUY;0.01;XBT;89594',
+        '20/10/2025;INVEST_ORDER_EXECUTED;"""41x Switzerland High Dividend (iShares Swiss Dividend)""";;;7051.43;CHF;;;;;40.75;SELL;41.0;CHDVD SW Equity;172.98',
+        '04/08/2025;INVEST_ORDER_EXECUTED;"""15x Berkshire Hathaway""";-6952.85;USD;;;;;;;44.9;BUY;15.0;BRK/B;460.53',
+      ),
+    );
+    expect(listings.map((l) => [l.symbol, l.crypto ?? false])).toEqual([
+      ["BTC", true],
+      ["CHDVD", false],
+      ["BRK-B", false],
+    ]);
+    expect(tickerCandidates(listings[0])).toEqual(["BTC-USD"]);
+    expect(tickerCandidates(listings[1])[0]).toBe("CHDVD.SW");
+    expect(parseYuhCsv(csv('20/01/2026;INVEST_ORDER_EXECUTED;"""0,01x Bitcoin""";-904.90;USD;;;;;;;8.96;BUY;0.01;XBT;89594')).transactions[0].symbol).toBe(
+      "BTC-USD",
+    );
   });
 });

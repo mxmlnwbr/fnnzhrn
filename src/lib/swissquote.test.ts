@@ -99,6 +99,27 @@ describe("parseSwissquoteCsv", () => {
   });
 });
 
+describe("short export (13 columns)", () => {
+  const SHORT =
+    "Datum;Auftrag #;Transaktionen;Symbol;Name;ISIN;Anzahl;Stückpreis;Kosten;Aufgelaufene Zinsen;Nettobetrag;Saldo;Währung";
+  const text = [
+    SHORT,
+    "06-11-2026 22:21:18;313647133;Fx-Belastung Comp.;;;;1.0;2542.96;0.00;0.00;-2542.96;340.17;EUR",
+    '06-11-2026 09:33:17;313516181;Verkauf;RDC;"REDCARE PHARMACY ORD";NL0012044747;40.0;71.55;36.87;0.00;2825.13;2883.13;EUR',
+    "30-09-2026 12:43:45;00000000;Depotgebühren;;;;1.0;20.00;1.62;0.00;-21.62;365.76;CHF",
+  ].join("\r\n");
+
+  it("reads the currency and balance from the last two columns", () => {
+    expect(swissquoteListings(text)).toEqual([{ symbol: "RDC", name: "REDCARE PHARMACY ORD", isin: "NL0012044747", currency: "EUR" }]);
+    const { cash, transactions } = parseSwissquoteCsv(text);
+    expect(cash.map((a) => [a.currency, a.balance])).toEqual([
+      ["CHF", 365.76],
+      ["EUR", 340.17],
+    ]);
+    expect(transactions.find((t) => t.type === "fee")).toMatchObject({ currency: "CHF", price: 21.62 });
+  });
+});
+
 describe("decodeText", () => {
   it("reads Windows-1252 exports", () => {
     const bytes = new Uint8Array([...Buffer.from("Datum;Auftrag #;St"), 0xfc, ...Buffer.from("ckpreis")]);

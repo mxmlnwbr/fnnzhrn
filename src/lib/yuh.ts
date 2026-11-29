@@ -26,9 +26,39 @@ const IGNORED = new Set([
   "BANK_AUTO_ORDER_EXECUTED",
   "CASH_TRANSACTION_OTHER",
   "REWARD_RECEIVED",
+  "GOAL_AUTO_DEPOSIT",
+  "GOAL_DEPOSIT",
+  "GOAL_WITHDRAWAL",
+  "CARD_TRANSACTION_OUT",
+  "CARD_TRANSACTION_IN",
   SWAP,
 ]);
-const DIVIDEND = / (Dividende|Dividend)$/;
+/** Capital gains are distributions from capital contribution reserves (funds, Garmin): dividends without tax. */
+const DIVIDEND = / (Dividende|Dividend|Kapitalgewinne?|Capital Gains?)$/;
+/** Coins by the name Yuh gives them, with the code Yahoo quotes them under against USD. */
+const COINS: Record<string, string> = {
+  bitcoin: "BTC",
+  ethereum: "ETH",
+  "bitcoin cash": "BCH",
+  ripple: "XRP",
+  xrp: "XRP",
+  solana: "SOL",
+  cardano: "ADA",
+  polkadot: "DOT",
+  litecoin: "LTC",
+  chainlink: "LINK",
+  avalanche: "AVAX",
+  dogecoin: "DOGE",
+  "shiba inu": "SHIB",
+  uniswap: "UNI",
+  stellar: "XLM",
+  tezos: "XTZ",
+  cosmos: "ATOM",
+  algorand: "ALGO",
+  aave: "AAVE",
+  tron: "TRX",
+  polygon: "POL",
+};
 const MOVE = /^([+-]?[\d.,']+)\s+(.+?)\s+Wertpapiertransaktionen$/;
 const ID_PREFIX = "yuh-";
 
@@ -99,13 +129,24 @@ const isTrade = (r: Row) => TRADES.has(r.type) && r.asset && (r.side === "BUY" |
 /** "0,4452x Geberit" → "Geberit" */
 const tradeName = (r: Row) => r.name.replace(/^[\d.,']+x\s+/, "");
 
-/** The securities in an export, keyed by ticker, with the name and currency of their latest trade. */
+/**
+ * The ticker Yahoo might know a Yuh asset by: coins by their code ("XBT" is Bitcoin), Bloomberg-style
+ * tickers without their exchange ("CHDVD SW Equity"), share classes with a dash ("BRK/B").
+ */
+function listingFor(asset: string, name: string, currency: string): Listing {
+  const coin = COINS[name.toLowerCase()];
+  if (coin) return { symbol: coin, name, isin: "", currency, crypto: true };
+  const symbol = asset.replace(/\s+[A-Z]{2}\s+EQUITY$/, "").replace(/[/ ]/g, "-");
+  return { symbol, name, isin: "", currency };
+}
+
+/** The securities in an export, keyed by Yuh's ticker, with the name and currency of their latest trade. */
 function listingsFrom(rows: Row[]): Map<string, Listing> {
   const out = new Map<string, Listing>();
   for (const r of rows) {
     if (!isTrade(r)) continue;
     const currency = r.side === "BUY" ? r.debitCurrency : r.creditCurrency;
-    out.set(r.asset, { symbol: r.asset, name: tradeName(r), isin: "", currency });
+    out.set(r.asset, listingFor(r.asset, tradeName(r), currency));
   }
   return out;
 }
@@ -119,8 +160,11 @@ export function parseYuhCsv(text: string, tickers: Record<string, string> = {}):
   // Rows are oldest first and have no time; a stable sort keeps a day's rows in file order.
   const rows = parseRows(text).sort((a, b) => a.date.localeCompare(b.date));
   const listings = listingsFrom(rows);
-  const yahoo = (asset: string) => tickers[asset] ?? tickerCandidates(listings.get(asset)!)[0];
-  const byName = new Map([...listings.values()].map((l) => [l.name!.toLowerCase(), l.symbol]));
+  const yahoo = (asset: string) => {
+    const listing = listings.get(asset)!;
+    return tickers[listing.symbol] ?? tickerCandidates(listing)[0];
+  };
+  const byName = new Map([...listings].map(([asset, l]) => [l.name!.toLowerCase(), asset]));
 
   const transactions: Transaction[] = [];
   const skipped: Record<string, number> = {};
