@@ -1,11 +1,18 @@
 import type { ReactNode } from "react";
+import { InfoHint } from "./InfoHint";
 
-export function Card({ title, action, children }: { title?: string; action?: ReactNode; children: ReactNode }) {
+/** `hint` explains the card's figures behind a «?» next to the title. */
+export function Card({ title, hint, action, children }: { title?: string; hint?: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
       {(title || action) && (
         <div className="mb-3 flex items-center justify-between gap-2">
-          {title && <h2 className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">{title}</h2>}
+          {title && (
+            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-zinc-700 dark:text-zinc-300">
+              {title}
+              {hint && <InfoHint title={title}>{hint}</InfoHint>}
+            </h2>
+          )}
           {action}
         </div>
       )}

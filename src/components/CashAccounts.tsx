@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { BASE_CURRENCIES, formatMoney } from "@/lib/currency";
 import { useDiscreet } from "@/lib/discreet";
+import { HELP } from "@/lib/metric-help";
 import { isImportedCash } from "@/lib/swissquote";
 import type { CashAccount } from "@/lib/types";
 import { buttonClass, Card, inputClass, primaryButtonClass } from "./ui";
@@ -176,6 +177,7 @@ export function CashAccounts({
   return (
     <Card
       title="Konten"
+      hint={HELP.cash}
       action={
         !adding &&
         onChange && (
