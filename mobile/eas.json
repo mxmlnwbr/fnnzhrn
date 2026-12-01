@@ -7,10 +7,15 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "ios": { "simulator": true }
+      "ios": {
+        "simulator": true
+      }
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      }
     },
     "production": {
       "autoIncrement": true
@@ -18,7 +23,9 @@
   },
   "submit": {
     "production": {
-      "ios": { "ascAppId": "6839550823" }
+      "ios": {
+        "ascAppId": "6839550823"
+      }
     }
   }
 }

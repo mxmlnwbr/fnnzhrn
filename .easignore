@@ -1,0 +1,25 @@
+# What EAS Build uploads for the app in mobile/. EAS archives the whole repository and, with this file,
+# ignores every .gitignore. So this is an allowlist: only the app and the shared code it imports
+# (src/lib, as @core/...) go up. Anything else in the checkout, such as local data files or the web
+# app's build, stays on the machine.
+/*
+!/mobile
+!/src
+/src/*
+!/src/lib
+!/.git
+
+# Inside mobile/: generated native projects and local builds (Continuous Native Generation),
+# dependencies and caches. EAS installs and prebuilds in the cloud.
+/mobile/ios
+/mobile/android
+/mobile/node_modules
+/mobile/.expo
+/mobile/dist
+/mobile/web-build
+/mobile/.env*.local
+/mobile/.claude
+/mobile/.vscode
+
+# Tests of the shared code aren't needed for the build.
+/src/lib/**/*.test.ts
