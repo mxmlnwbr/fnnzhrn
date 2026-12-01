@@ -60,7 +60,8 @@ export function DailyBudget({
   const negative = d.available < 0;
 
   return (
-    <>
+    // Room at the bottom, so the assistant's round button doesn't cover the last entry's ×.
+    <div className="space-y-4 pb-20">
       <Card>
         <div className="flex flex-col items-center py-4 text-center">
           <div className="text-sm text-zinc-500">Heute verfügbar</div>
@@ -173,7 +174,7 @@ export function DailyBudget({
           </ul>
         )}
       </Card>
-    </>
+    </div>
   );
 }
 
