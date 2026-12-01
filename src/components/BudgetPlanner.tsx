@@ -30,13 +30,14 @@ import {
   summarizeMonth,
   withSnapshots,
 } from "@/lib/budget";
-import { isBankExpense, removedBankIds } from "@/lib/bank/import";
+import { isBankExpense, removedBankIds, withBankFrom } from "@/lib/bank/import";
 import { formatMoney } from "@/lib/currency";
-import { BankConnect } from "./BankConnect";
+import { BankConnect, type BankSync, useBankSync } from "./BankConnect";
+import { DailyBudget } from "./DailyBudget";
 import { buttonClass, Card, inputClass, pnlClass, segmentClass } from "./ui";
 
 type Period = keyof Amounts;
-type View = "overview" | "months" | "history";
+type View = "daily" | "overview" | "months" | "history";
 type SaveState = "saved" | "saving" | "error";
 
 const SECTION_INFO: Record<Section, { title: string; hint: string; color: string; placeholder: string }> = {
@@ -103,12 +104,21 @@ function useAutosave(budget: Budget): SaveState {
   return state;
 }
 
-export function BudgetPlanner({ initial }: { initial: Budget }) {
+/** `owner`: the one account that also gets Revolut and the Tagesbudget, which then opens first. */
+export function BudgetPlanner({ initial, owner = false }: { initial: Budget; owner?: boolean }) {
   const [budget, setBudgetState] = useState(initial);
   // Every change also updates this year's snapshot and this month, so neither needs saving by hand.
   const setBudget = (update: (b: Budget) => Budget) => setBudgetState((b) => withSnapshots(update(b), new Date()));
   const [period, setPeriod] = useState<Period>("month");
-  const [view, setView] = useState<View>("overview");
+  const [view, setView] = useState<View>(owner ? "daily" : "overview");
+  // What changed while a sync ran stays; the sync only brings the bank's payments.
+  const bank = useBankSync(budget, (synced) => setBudgetState((b) => withSnapshots(withBankFrom(b, synced), new Date())), { enabled: owner, auto: owner });
+  const updateMonth = (month: BudgetMonth, skipped: string[]) =>
+    setBudget((b) => ({
+      ...b,
+      months: [...b.months.filter((x) => x.month !== month.month), month].sort((x, y) => x.month.localeCompare(y.month)),
+      ...(skipped.length ? { bankSkipped: [...(b.bankSkipped ?? []), ...skipped] } : {}),
+    }));
   const save = useAutosave(budget);
   const summary = summarizeBudget(budget);
   const m = (v: number) => formatMoney(v, budget.currency);
@@ -139,13 +149,14 @@ export function BudgetPlanner({ initial }: { initial: Budget }) {
             className="w-full sm:w-auto"
             value={view}
             options={[
+              ...(owner ? [{ value: "daily" as const, label: "Heute" }] : []),
               { value: "overview", label: "Übersicht" },
               { value: "months", label: "Monate" },
               { value: "history", label: "Verlauf" },
             ]}
             onChange={setView}
           />
-          {view !== "months" && (
+          {(view === "overview" || view === "history") && (
             <Toggle
               label="Zeitraum"
               value={period}
@@ -160,19 +171,10 @@ export function BudgetPlanner({ initial }: { initial: Budget }) {
         </div>
       </header>
 
-      {view === "months" ? (
-        <MonthsView
-          budget={budget}
-          format={m}
-          onChange={(month, skipped) =>
-            setBudget((b) => ({
-              ...b,
-              months: [...b.months.filter((x) => x.month !== month.month), month].sort((x, y) => x.month.localeCompare(y.month)),
-              ...(skipped.length ? { bankSkipped: [...(b.bankSkipped ?? []), ...skipped] } : {}),
-            }))
-          }
-          onSynced={(synced) => setBudgetState(withSnapshots(synced, new Date()))}
-        />
+      {view === "daily" && owner ? (
+        <DailyBudget budget={budget} bank={bank} format={m} onChange={updateMonth} />
+      ) : view === "months" ? (
+        <MonthsView budget={budget} format={m} onChange={updateMonth} bank={owner ? bank : undefined} />
       ) : view === "history" ? (
         <HistoryCard
           budget={budget}
@@ -630,13 +632,14 @@ function MonthsView({
   budget,
   format,
   onChange,
-  onSynced,
+  bank,
 }: {
   budget: Budget;
   format: (v: number) => string;
   /** `skipped`: bank expenses removed with this change, kept out of later syncs. */
   onChange: (month: BudgetMonth, skipped: string[]) => void;
-  onSynced: (budget: Budget) => void;
+  /** Only for the owner. */
+  bank?: BankSync;
 }) {
   const current = budgetMonth(new Date());
   const [selected, setSelected] = useState(current);
@@ -649,7 +652,7 @@ function MonthsView({
 
   return (
     <>
-      <BankConnect budget={budget} onSynced={onSynced} />
+      {bank && <BankConnect bank={bank} />}
       <div className="flex items-center justify-between gap-2">
         <button className={buttonClass} disabled={index <= 0} onClick={() => setSelected(keys[index - 1])} aria-label="Monat davor">
           ‹

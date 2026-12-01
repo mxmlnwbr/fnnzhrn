@@ -1,9 +1,10 @@
 import "server-only";
-import { createPrivateKey, createSign } from "node:crypto";
+import { createSign } from "node:crypto";
+import { cleanEnv } from "../env";
 
 /**
  * A small client for Enable Banking's account-information API (https://enablebanking.com/docs/api/reference/).
- * Each member registers their own Enable Banking application, so every call is signed with that member's key.
+ * Only the owner uses it, with the application set in the environment (see `envCredentials`).
  */
 
 const API = "https://api.enablebanking.com";
@@ -23,6 +24,27 @@ export class EnableBankingError extends Error {
   }
 }
 
+/**
+ * The owner's Enable Banking application: ENABLE_BANKING_APP_ID and ENABLE_BANKING_PRIVATE_KEY, the key as
+ * the downloaded PEM (newlines kept, or written as \n) or that PEM in base64. Undefined when either is missing.
+ */
+export function envCredentials(env: Record<string, string | undefined> = process.env): AppCredentials | undefined {
+  const appId = cleanEnv(env.ENABLE_BANKING_APP_ID);
+  let key = cleanEnv(env.ENABLE_BANKING_PRIVATE_KEY);
+  if (!appId || !key) return undefined;
+  key = key.includes("BEGIN") ? key.replace(/\\n/g, "\n") : Buffer.from(key, "base64").toString("utf8");
+  return { appId, privateKey: key };
+}
+
+/**
+ * The member in front of the screen. Banks limit how often an app may read without them (PSD2: four times a
+ * day), so the sync passes these on to show the member is there.
+ */
+export interface Psu {
+  ip?: string;
+  userAgent?: string;
+}
+
 const base64url = (b: Buffer | string) => Buffer.from(b).toString("base64url");
 
 /** The JWT Enable Banking expects: RS256, the app id as `kid`, valid for an hour. */
@@ -34,19 +56,15 @@ export function signJwt({ appId, privateKey }: AppCredentials, now = Date.now())
   return `${header}.${body}.${base64url(signature)}`;
 }
 
-/** Whether `pem` is a private RSA key Node can sign with. */
-export function isPrivateKey(pem: string): boolean {
-  try {
-    return createPrivateKey(pem).asymmetricKeyType === "rsa";
-  } catch {
-    return false;
-  }
-}
-
-async function call<T>(creds: AppCredentials, method: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(creds: AppCredentials, method: string, path: string, body?: unknown, psu?: Psu): Promise<T> {
   const res = await fetch(API + path, {
     method,
-    headers: { Authorization: `Bearer ${signJwt(creds)}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+    headers: {
+      Authorization: `Bearer ${signJwt(creds)}`,
+      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(psu?.ip ? { "Psu-Ip-Address": psu.ip } : {}),
+      ...(psu?.userAgent ? { "Psu-User-Agent": psu.userAgent } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
     signal: AbortSignal.timeout(30_000),
@@ -127,7 +145,7 @@ export interface BankTransaction {
 }
 
 /** Every transaction of `accountUid` since `from` ("YYYY-MM-DD"), following the continuation keys. */
-export async function listTransactions(creds: AppCredentials, accountUid: string, from: string): Promise<BankTransaction[]> {
+export async function listTransactions(creds: AppCredentials, accountUid: string, from: string, psu?: Psu): Promise<BankTransaction[]> {
   const all: BankTransaction[] = [];
   let key: string | undefined;
   for (let page = 0; page < 100; page++) {
@@ -136,6 +154,8 @@ export async function listTransactions(creds: AppCredentials, accountUid: string
       creds,
       "GET",
       `/accounts/${encodeURIComponent(accountUid)}/transactions?${query}`,
+      undefined,
+      psu,
     );
     all.push(...(data.transactions ?? []));
     if (!data.continuation_key) break;

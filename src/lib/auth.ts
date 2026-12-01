@@ -36,6 +36,8 @@ function createAuth() {
       additionalFields: {
         // Set by hand in the database for members; everyone else can sign in but not use the tools.
         authorized: { type: "boolean", required: false, defaultValue: false, input: false },
+        // Also set by hand: the one account that sees the extras (Revolut, Tagesbudget). Nobody else can turn them on.
+        owner: { type: "boolean", required: false, defaultValue: false, input: false },
       },
     },
     emailAndPassword: {
@@ -85,7 +87,7 @@ export function getAuth() {
  * The signed-in user, or the response to send instead: 503 without sign-in configured,
  * 401 when signed out, 403 when the account isn't authorized for the tools.
  */
-export async function requireMemberUser(request: Request): Promise<{ id: string; email: string } | Response> {
+export async function requireMemberUser(request: Request): Promise<{ id: string; email: string; owner?: boolean | null } | Response> {
   const auth = getAuth();
   if (!auth) return Response.json({ error: "Sign-in isn't configured" }, { status: 503 });
   const session = await auth.api.getSession({ headers: request.headers });
@@ -97,4 +99,11 @@ export async function requireMemberUser(request: Request): Promise<{ id: string;
 export async function requireUser(request: Request): Promise<string | Response> {
   const user = await requireMemberUser(request);
   return user instanceof Response ? user : user.id;
+}
+
+/** The owner's id, or the response to send instead: like `requireUser`, and 403 for every other member. */
+export async function requireOwner(request: Request): Promise<string | Response> {
+  const user = await requireMemberUser(request);
+  if (user instanceof Response) return user;
+  return user.owner ? user.id : Response.json({ error: "Nur für den Besitzer" }, { status: 403 });
 }

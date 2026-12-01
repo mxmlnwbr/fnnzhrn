@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { requireUser } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 import { createSession, EnableBankingError } from "@/lib/bank/enable-banking";
 import { loadConnection, saveSession } from "@/lib/bank/store";
 
@@ -9,7 +9,7 @@ import { loadConnection, saveSession } from "@/lib/bank/store";
  */
 export async function GET(request: NextRequest) {
   const back = (params: Record<string, string>) => Response.redirect(new URL(`/budget?${new URLSearchParams(params)}`, request.url), 303);
-  const id = await requireUser(request);
+  const id = await requireOwner(request);
   if (id instanceof Response) return Response.redirect(new URL("/login?next=/budget", request.url), 303);
   const q = request.nextUrl.searchParams;
   const connection = await loadConnection(id);

@@ -2,12 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Budget } from "@/lib/budget";
-import { buttonClass, Card, inputClass, primaryButtonClass } from "./ui";
+import { Card, primaryButtonClass } from "./ui";
 
-interface Status {
+export interface BankStatus {
   connected: boolean;
-  appId?: string;
-  country?: string;
   linked: boolean;
   accounts: { currency?: string; iban?: string }[];
   validUntil?: string;
@@ -15,11 +13,8 @@ interface Status {
   callbackUrl: string;
 }
 
-// Revolut's customers in Switzerland and most of the EU bank with Revolut Bank UAB in Lithuania.
-const COUNTRIES = ["LT", "DE", "AT", "FR", "IT", "ES", "NL", "BE", "IE", "PT", "PL"];
-
 const date = (iso: string) => new Date(iso).toLocaleDateString("de-CH", { day: "numeric", month: "long", year: "numeric" });
-const dateTime = (iso: string) => new Date(iso).toLocaleString("de-CH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+export const dateTime = (iso: string) => new Date(iso).toLocaleString("de-CH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 async function send(method: string, url: string, body?: unknown) {
   const res = await fetch(url, {
@@ -32,33 +27,42 @@ async function send(method: string, url: string, body?: unknown) {
   return data;
 }
 
+// Banks count how often an app reads; while the page is open, every few minutes is plenty.
+const AUTO_EVERY = 3 * 60_000;
+
 /**
- * Brings the card payments of the member's Revolut account into the months, through their own Enable Banking
- * app (see README → Finanzen → Revolut). `budget` is sent along on sync, so unsaved changes aren't lost.
+ * The owner's Revolut connection: its status, and syncing the card payments into the months. `budget` is sent
+ * along on sync, so unsaved changes aren't lost. With `auto`, it syncs when the page opens, when it comes back
+ * to the front and every few minutes while it's open, so a payment shows up soon after it was made. Does
+ * nothing unless `enabled` (for everyone but the owner).
  */
-export function BankConnect({ budget, onSynced }: { budget: Budget; onSynced: (budget: Budget) => void }) {
-  const [status, setStatus] = useState<Status | null>(null);
+export function useBankSync(budget: Budget, onSynced: (budget: Budget) => void, { enabled = true, auto = false } = {}) {
+  const [status, setStatus] = useState<BankStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
-  const [setup, setSetup] = useState(false);
   const budgetRef = useRef(budget);
+  const onSyncedRef = useRef(onSynced);
   useEffect(() => {
     budgetRef.current = budget;
-  }, [budget]);
+    onSyncedRef.current = onSynced;
+  });
 
   // One sync at a time: two at once would each merge into the same budget, and the slower one would win.
   const syncing = useRef(false);
-  const sync = async () => {
+  const lastSync = useRef(0);
+  const sync = async (quiet = false) => {
     if (syncing.current) return;
     syncing.current = true;
+    lastSync.current = Date.now();
     setBusy(true);
-    setMessage(null);
+    if (!quiet) setMessage(null);
     try {
       const res = await send("POST", "/api/bank/sync", { data: budgetRef.current });
-      onSynced(res.data);
+      onSyncedRef.current(res.data);
       const missing = res.missingRate?.length ? ` Ohne Kurs übersprungen: ${res.missingRate.join(", ")}.` : "";
       const open = res.pending ? ` ${res.pending} davon noch ausstehend.` : "";
-      setMessage({ text: res.added ? `${res.added} neue Zahlungen übernommen.${open}${missing}` : `Nichts Neues seit dem letzten Abgleich.${open}${missing}` });
+      if (!quiet || res.added || missing)
+        setMessage({ text: res.added ? `${res.added} neue Zahlungen übernommen.${open}${missing}` : `Nichts Neues seit dem letzten Abgleich.${open}${missing}` });
       setStatus(await send("GET", "/api/bank"));
     } catch (e) {
       setMessage({ text: (e as Error).message, error: true });
@@ -73,24 +77,38 @@ export function BankConnect({ budget, onSynced }: { budget: Budget; onSynced: (b
   });
 
   useEffect(() => {
+    if (!enabled) return;
     // Back from Revolut: say how it went, tidy the address, and fetch the payments right away.
     const params = new URLSearchParams(window.location.search);
     const result = params.get("bank");
     if (result) window.history.replaceState(null, "", window.location.pathname);
     send("GET", "/api/bank")
-      .then((s: Status) => {
+      .then((s: BankStatus) => {
         setStatus(s);
         if (result === "error") setMessage({ text: params.get("reason") || "Die Verbindung mit Revolut hat nicht geklappt.", error: true });
-        if (result === "linked" && s.linked) void syncRef.current();
+        if (s.linked && (result === "linked" || auto)) void syncRef.current(result !== "linked");
       })
       .catch((e) => setMessage({ text: (e as Error).message, error: true }));
-  }, []);
+  }, [enabled, auto]);
 
-  const link = async (country?: string) => {
+  useEffect(() => {
+    if (!auto || !status?.linked) return;
+    const maybe = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastSync.current > AUTO_EVERY) void syncRef.current(true);
+    };
+    const timer = setInterval(maybe, 30_000);
+    document.addEventListener("visibilitychange", maybe);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", maybe);
+    };
+  }, [auto, status?.linked]);
+
+  const link = async () => {
     setBusy(true);
     setMessage(null);
     try {
-      const { url } = await send("POST", "/api/bank", country ? { country } : {});
+      const { url } = await send("POST", "/api/bank", {});
       window.location.assign(url);
     } catch (e) {
       setMessage({ text: (e as Error).message, error: true });
@@ -99,7 +117,7 @@ export function BankConnect({ budget, onSynced }: { budget: Budget; onSynced: (b
   };
 
   const disconnect = async () => {
-    if (!confirm("Revolut trennen? Die Enable-Banking-App und ihr Schlüssel werden hier gelöscht. Übernommene Ausgaben bleiben.")) return;
+    if (!confirm("Revolut trennen? Die Freigabe wird beendet. Übernommene Ausgaben bleiben.")) return;
     setBusy(true);
     try {
       setStatus(await send("DELETE", "/api/bank"));
@@ -111,21 +129,24 @@ export function BankConnect({ budget, onSynced }: { budget: Budget; onSynced: (b
     }
   };
 
+  return { status, busy, message, sync: () => sync(), link, disconnect };
+}
+
+export type BankSync = ReturnType<typeof useBankSync>;
+
+/** The Revolut card on the Monate page; only the owner sees it. */
+export function BankConnect({ bank }: { bank: BankSync }) {
+  const { status, busy, message, sync, link, disconnect } = bank;
   if (!status) return null;
   const note = message && <p className={`mt-2 text-sm ${message.error ? "text-red-600" : "text-zinc-600 dark:text-zinc-400"}`}>{message.text}</p>;
 
-  if (!status.connected || setup)
+  if (!status.connected)
     return (
-      <Card title="Revolut verbinden">
-        <SetupForm
-          callbackUrl={status.callbackUrl}
-          onCancel={status.connected ? () => setSetup(false) : undefined}
-          onConnected={(s) => {
-            setStatus(s);
-            setSetup(false);
-            setMessage(null);
-          }}
-        />
+      <Card title="Revolut">
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          Die Enable-Banking-App fehlt: <code className="text-xs">ENABLE_BANKING_APP_ID</code> und <code className="text-xs">ENABLE_BANKING_PRIVATE_KEY</code> in der Umgebung
+          setzen (siehe README).
+        </p>
       </Card>
     );
 
@@ -133,22 +154,16 @@ export function BankConnect({ budget, onSynced }: { budget: Budget; onSynced: (b
     return (
       <Card title="Revolut">
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          {status.validUntil ? `Die Freigabe ist am ${date(status.validUntil)} abgelaufen.` : "Deine Enable-Banking-App ist verbunden."} Gib jetzt bei Revolut frei, dass fnnzhrn deine
+          {status.validUntil ? `Die Freigabe ist am ${date(status.validUntil)} abgelaufen.` : "Noch nicht mit Revolut verbunden."} Gib bei Revolut frei, dass fnnzhrn deine
           Zahlungen lesen darf.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button className={primaryButtonClass} disabled={busy} onClick={() => link()}>
+          <button className={primaryButtonClass} disabled={busy} onClick={link}>
             {busy ? "Weiterleiten …" : "Bei Revolut freigeben"}
-          </button>
-          <button className={buttonClass} disabled={busy} onClick={() => setSetup(true)}>
-            Andere App
-          </button>
-          <button className={buttonClass} disabled={busy} onClick={disconnect}>
-            Trennen
           </button>
         </div>
         <p className="mt-2 text-xs text-zinc-500">
-          Revolut schickt dich danach zurück auf {status.callbackUrl}. Diese Adresse muss in deiner App unter «Allowed redirect URLs» stehen.
+          Revolut schickt dich danach zurück auf {status.callbackUrl}. Diese Adresse muss in der Enable-Banking-App unter «Allowed redirect URLs» stehen.
         </p>
         {note}
       </Card>
@@ -170,7 +185,7 @@ export function BankConnect({ budget, onSynced }: { budget: Budget; onSynced: (b
         {status.validUntil && ` · Freigabe bis ${date(status.validUntil)}`}
       </p>
       <div className="mt-2 flex flex-wrap gap-x-3 text-xs">
-        <button className="text-zinc-500 underline-offset-2 hover:underline" disabled={busy} onClick={() => link()}>
+        <button className="text-zinc-500 underline-offset-2 hover:underline" disabled={busy} onClick={link}>
           Freigabe erneuern
         </button>
         <button className="text-zinc-500 underline-offset-2 hover:underline" disabled={busy} onClick={disconnect}>
@@ -179,87 +194,5 @@ export function BankConnect({ budget, onSynced }: { budget: Budget; onSynced: (b
       </div>
       {note}
     </Card>
-  );
-}
-
-function SetupForm({ callbackUrl, onConnected, onCancel }: { callbackUrl: string; onConnected: (s: Status) => void; onCancel?: () => void }) {
-  const [appId, setAppId] = useState("");
-  const [privateKey, setPrivateKey] = useState("");
-  const [country, setCountry] = useState("LT");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const readFile = async (file: File | undefined) => {
-    if (!file) return;
-    setPrivateKey(await file.text());
-    // Enable Banking names the file after the app.
-    const id = file.name.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[0];
-    if (id && !appId) setAppId(id);
-  };
-
-  const submit = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      onConnected(await send("PUT", "/api/bank", { appId, privateKey, country }));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <>
-      <p className="-mt-2 mb-3 text-xs text-zinc-500">
-        Deine Kartenzahlungen kommen dann von selbst in die Monate. Das läuft über deine eigene, kostenlose App bei Enable Banking, einem in Finnland
-        regulierten Open-Banking-Anbieter. Sie kann nur lesen, nie zahlen.
-      </p>
-      <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-sm text-zinc-700 dark:text-zinc-300">
-        <li>
-          Konto auf{" "}
-          <a className="underline" href="https://enablebanking.com/sign-in/" target="_blank" rel="noreferrer">
-            enablebanking.com
-          </a>{" "}
-          erstellen und unter <b>API applications</b> eine App anlegen: <b>Production</b>, Schlüssel <b>im Browser erzeugen</b>.
-        </li>
-        <li>
-          Bei <b>Allowed redirect URLs</b> eintragen: <code className="rounded bg-zinc-100 px-1 text-xs break-all dark:bg-zinc-800">{callbackUrl}</code>. Name, Beschreibung und die
-          URLs zu Datenschutz und Nutzungsbedingungen sind frei wählbar.
-        </li>
-        <li>
-          <b>Register</b> lädt eine <code className="text-xs">.pem</code>-Datei herunter. Dann bei der App Land <b>Lithuania</b>, Bank <b>Revolut</b>, Typ <b>Personal</b> wählen und{" "}
-          <b>Link</b>: so wird die App für deine eigenen Konten freigeschaltet.
-        </li>
-        <li>Hier die .pem-Datei wählen. Die App-ID steht im Dateinamen.</li>
-      </ol>
-      <form
-        className="grid gap-2 sm:grid-cols-[1fr_6rem]"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <input className={`${inputClass} sm:col-span-2`} type="file" accept=".pem,application/x-pem-file,text/plain" aria-label=".pem-Datei" onChange={(e) => readFile(e.target.files?.[0])} />
-        <input className={inputClass} aria-label="App-ID" placeholder="App-ID, z. B. 71006e5c-bef4-…" value={appId} onChange={(e) => setAppId(e.target.value)} />
-        <select className={inputClass} aria-label="Land" value={country} onChange={(e) => setCountry(e.target.value)}>
-          {COUNTRIES.map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
-        <div className="flex gap-2 sm:col-span-2">
-          <button type="submit" className={primaryButtonClass} disabled={busy || !appId || !privateKey}>
-            {busy ? "Prüfen …" : "Verbinden"}
-          </button>
-          {onCancel && (
-            <button type="button" className={buttonClass} onClick={onCancel}>
-              Abbrechen
-            </button>
-          )}
-        </div>
-      </form>
-      <p className="mt-2 text-xs text-zinc-500">Der Schlüssel wird verschlüsselt gespeichert und nur für den Abruf bei Enable Banking gebraucht. «Trennen» löscht ihn.</p>
-      {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
-    </>
   );
 }
