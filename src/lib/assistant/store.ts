@@ -1,8 +1,7 @@
 import "server-only";
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import type { Pool } from "pg";
 import { getPool } from "../db";
-import { cleanEnv } from "../env";
+import { decrypt, encrypt } from "../secret-box";
 import { accountMonth, accountSpend } from "./account";
 import { type AssistantModel, DEFAULT_MODEL, isAssistantModel } from "./pricing";
 
@@ -76,25 +75,6 @@ async function pool() {
   const p = getPool()!;
   await ensureTables(p);
   return p;
-}
-
-/** AES key for stored API keys, derived from the session secret so the database alone can't reveal them. */
-function cipherKey() {
-  return createHash("sha256").update(`fnnzhrn-assistant:${cleanEnv(process.env.BETTER_AUTH_SECRET)}`).digest();
-}
-
-function encrypt(plain: string) {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", cipherKey(), iv);
-  const data = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
-  return [iv, cipher.getAuthTag(), data].map((b) => b.toString("base64")).join(".");
-}
-
-function decrypt(stored: string) {
-  const [iv, tag, data] = stored.split(".").map((s) => Buffer.from(s, "base64"));
-  const decipher = createDecipheriv("aes-256-gcm", cipherKey(), iv);
-  decipher.setAuthTag(tag);
-  return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
 }
 
 /**
