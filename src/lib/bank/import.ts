@@ -18,19 +18,39 @@ function sign(t: BankTransaction): 1 | -1 | 0 {
   return 0;
 }
 
-/** Keywords in a merchant's name, per default category; only used for categories the budget still has. */
-const CATEGORY_HINTS: [string, RegExp][] = [
-  ["cat-essen", /\b(migros|coop|denner|lidl|aldi|spar|volg|manor food|globus|farmy|alnatura|k kiosk|avec|rewe|edeka|carrefour)\b/i],
-  ["cat-mobilitaet", /\b(sbb|zvv|bls|uber|bolt|mobility|shell|bp|avia|agrola|socar|tamoil|eni|parking|parkhaus|easyjet|swiss\.com|lime|tier|publibike)\b/i],
-  ["cat-gesundheit", /\b(apotheke|pharmacie|pharmacy|amavita|sun ?store|drogerie|dropa|coiffeur|dentist|zahnarzt)\b/i],
-  ["cat-abos", /\b(netflix|spotify|apple\.com|itunes|google|youtube|disney|swisscom|salt|sunrise|wingo|yallo|cloudflare|openai|anthropic|claude|github|adobe|microsoft|icloud|dropbox)\b/i],
-  ["cat-freizeit", /\b(restaurant|ristorante|bar|cafe|caf[ée]|starbucks|mcdonald|burger king|kfc|subway|kino|cinema|pathe|ticketcorner|eventfrog|steam|playstation)\b/i],
-  ["cat-wohnen", /\b(ikea|jumbo|hornbach|bauhaus|obi|interio|micasa|conforama)\b/i],
+/**
+ * Which category a merchant goes into: the first rule whose merchant pattern matches picks the member's
+ * category whose name matches its name pattern. Going by names, not ids, follows the member's own
+ * categories: a renamed "Freizeit" that now says "Sport" no longer gets restaurants.
+ */
+const CATEGORY_HINTS: { category: RegExp; merchant: RegExp }[] = [
+  {
+    category: /essen|lebensmittel|einkauf|haushalt/i,
+    merchant: /\b(migros|coop|denner|lidl|aldi|spar|volg|manor food|globus|farmy|alnatura|k kiosk|avec|rewe|edeka|carrefour)\b/i,
+  },
+  {
+    category: /mobilit|verkehr|transport|auto|reisen/i,
+    merchant: /\b(sbb|zvv|bls|uber|bolt|mobility|shell|bp|avia|agrola|socar|tamoil|eni|parking|parkhaus|easyjet|swiss\.com|lime|tier|publibike)\b/i,
+  },
+  { category: /gesundheit|pflege|apotheke/i, merchant: /\b(apotheke|pharmacie|pharmacy|amavita|sun ?store|drogerie|dropa|coiffeur|dentist|zahnarzt)\b/i },
+  {
+    category: /abo|kommunikation|software|streaming/i,
+    merchant: /\b(netflix|spotify|apple\.com|itunes|google|youtube|disney|swisscom|salt|sunrise|wingo|yallo|cloudflare|openai|anthropic|claude|github|adobe|microsoft|icloud|dropbox)\b/i,
+  },
+  {
+    category: /freizeit|ausgang|restaurant|gastro|essen gehen/i,
+    merchant: /\b(restaurant|ristorante|bar|cafe|caf[ée]|starbucks|mcdonald|burger king|kfc|subway|kino|cinema|pathe|ticketcorner|eventfrog|steam|playstation)\b/i,
+  },
+  { category: /wohnen|haushalt|einrichtung/i, merchant: /\b(ikea|jumbo|hornbach|bauhaus|obi|interio|micasa|conforama)\b/i },
 ];
 
 export function guessCategory(name: string, categories: Category[]): string | undefined {
-  const ids = new Set(categories.map((c) => c.id));
-  return CATEGORY_HINTS.find(([id, re]) => ids.has(id) && re.test(name))?.[0];
+  for (const hint of CATEGORY_HINTS) {
+    if (!hint.merchant.test(name)) continue;
+    const match = categories.find((c) => hint.category.test(c.name));
+    if (match) return match.id;
+  }
+  return undefined;
 }
 
 const day = (t: BankTransaction) => t.booking_date || t.value_date || t.transaction_date || "";
@@ -51,9 +71,9 @@ export interface ImportResult {
 }
 
 /**
- * The booked card payments of `transactions` as expenses in the budget's currency. `rates[currency]` is
- * how much one unit of `currency` is in the budget's currency. Pending ones wait for the next sync, as
- * their amount can still change.
+ * The card payments of `transactions` as expenses in the budget's currency. `rates[currency]` is how much
+ * one unit of `currency` is in the budget's currency. Pending ones come in marked `pending`, as their amount
+ * can still change; mergeBankExpenses replaces them on every sync.
  */
 export function bankExpenses(
   transactions: BankTransaction[],
@@ -64,7 +84,8 @@ export function bankExpenses(
   const seen = new Set<string>();
   const sorted = [...transactions].sort((a, b) => day(a).localeCompare(day(b)));
   for (const t of sorted) {
-    if (t.status && t.status !== "BOOK") continue;
+    const pending = t.status === "PDNG";
+    if (t.status && t.status !== "BOOK" && !pending) continue;
     const s = sign(t);
     const date = day(t);
     const ref = t.entry_reference || t.transaction_id;
@@ -89,6 +110,7 @@ export function bankExpenses(
       date,
       ...(from !== opts.currency ? { original: `${(s * raw).toFixed(2)} ${from}` } : {}),
       ...(category ? { category } : {}),
+      ...(pending ? { pending: true } : {}),
     };
     const month = date.slice(0, 7);
     byMonth.set(month, [...(byMonth.get(month) ?? []), expense]);
@@ -97,23 +119,47 @@ export function bankExpenses(
 }
 
 /**
- * The budget with the imported expenses added to their months. Expenses already there (by id) keep what the
- * member changed, and those the member removed (`bankSkipped`) stay out. A month that isn't in the budget
- * yet starts from the current plan.
+ * The budget with the imported expenses added to their months. Booked expenses already there (by id) keep
+ * what the member changed, and those the member removed (`bankSkipped`) stay out. Pending ones from `from`
+ * ("YYYY-MM-DD", where the sync started) on are replaced by what the bank says now: dropped when the payment
+ * fell through or was booked under another id, updated when it's still pending or was booked under the same
+ * id (keeping the member's name and category). A month that isn't in the budget yet starts from the current plan.
  */
-export function mergeBankExpenses(budget: Budget, byMonth: Map<string, MonthExpense[]>): { budget: Budget; added: number } {
+export function mergeBankExpenses(
+  budget: Budget,
+  byMonth: Map<string, MonthExpense[]>,
+  from = "",
+): { budget: Budget; added: number; pending: number } {
   const skipped = new Set(budget.bankSkipped ?? []);
-  const months = new Map(budget.months.map((m) => [m.month, m]));
+  const replaced = (e: MonthExpense) => isBankExpense(e) && e.pending && (e.date ?? "") >= from;
+  const before = new Map<string, MonthExpense>();
+  const months = new Map(
+    budget.months.map((m) => {
+      for (const e of m.expenses) before.set(e.id, e);
+      return [m.month, m.expenses.some(replaced) ? { ...m, expenses: m.expenses.filter((e) => !replaced(e)) } : m];
+    }),
+  );
   let added = 0;
+  let pending = 0;
   for (const [key, expenses] of byMonth) {
     const month = months.get(key) ?? planMonth(budget, key);
     const have = new Set(month.expenses.map((e) => e.id));
-    const fresh = expenses.filter((e) => !have.has(e.id) && !skipped.has(e.id));
+    const fresh = expenses
+      .filter((e) => !have.has(e.id) && !skipped.has(e.id))
+      .map((e) => {
+        const old = before.get(e.id);
+        if (!old) added++;
+        if (e.pending) pending++;
+        if (!old?.pending) return e;
+        // Was pending: the bank's amount and state, the member's name and category.
+        const next: MonthExpense = { ...e, name: old.name };
+        delete next.category;
+        return old.category ? { ...next, category: old.category } : next;
+      });
     if (!fresh.length) continue;
-    added += fresh.length;
     months.set(key, { ...month, expenses: [...month.expenses, ...fresh] });
   }
-  return { budget: { ...budget, months: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)) }, added };
+  return { budget: { ...budget, months: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)) }, added, pending };
 }
 
 /** Ids of bank expenses that are in `before` but not in `after`, so a later sync doesn't bring them back. */

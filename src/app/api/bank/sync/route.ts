@@ -50,14 +50,17 @@ export async function POST(request: Request) {
     return Response.json({ error: e instanceof EnableBankingError ? e.message : "Enable Banking ist gerade nicht erreichbar." }, { status: 502 });
   }
 
+  const days = transactions.map((t) => t.booking_date || t.value_date || "").filter(Boolean).sort();
+  console.info(`bank sync: ${transactions.length} transactions from ${connection.accounts.length} accounts since ${from}, booked ${days[0] ?? "-"} to ${days.at(-1) ?? "-"}`);
+
   // Today's rates; the bank's own rate isn't there for every currency.
   const foreign = [...new Set(transactions.map((t) => t.transaction_amount.currency))].filter((c) => c && c !== budget.currency);
   const quotes = await getQuotes(foreign.map((c) => fxSymbol(c, budget.currency))).catch(() => ({}) as Awaited<ReturnType<typeof getQuotes>>);
   const rates = Object.fromEntries(foreign.flatMap((c) => (quotes[fxSymbol(c, budget.currency)]?.price ? [[c, quotes[fxSymbol(c, budget.currency)].price]] : [])));
 
   const { byMonth, missingRate } = bankExpenses(transactions, { currency: budget.currency, rates, categories: budget.categories });
-  const merged = mergeBankExpenses(budget, byMonth);
+  const merged = mergeBankExpenses(budget, byMonth, from);
   await saveBudget(id, merged.budget);
   await markSynced(id);
-  return Response.json({ data: merged.budget, added: merged.added, from, missingRate: [...missingRate] });
+  return Response.json({ data: merged.budget, added: merged.added, pending: merged.pending, from, missingRate: [...missingRate] });
 }

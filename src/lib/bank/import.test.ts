@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CATEGORIES, EMPTY_BUDGET, normalizeBudget, planMonth } from "../budget";
+import { DEFAULT_CATEGORIES, EMPTY_BUDGET, type MonthExpense, normalizeBudget, planMonth } from "../budget";
 import type { BankTransaction } from "./enable-banking";
 import { bankExpenses, guessCategory, mergeBankExpenses, removedBankIds } from "./import";
 
@@ -34,18 +34,23 @@ describe("bankExpenses", () => {
     ]);
   });
 
-  it("leaves out top-ups, exchanges, transfers, pending and zero amounts", () => {
+  it("leaves out top-ups, exchanges, transfers, rejected and zero amounts", () => {
     const { byMonth } = bankExpenses(
       [
         tx({ code: "TOPUP", amount: "200", credit_debit_indicator: "CRDT" }),
         tx({ code: "EXCHANGE", amount: "50" }),
         tx({ code: "TRANSFER", amount: "1500" }),
-        tx({ code: "CARD_PAYMENT", amount: "3", status: "PDNG" }),
+        tx({ code: "CARD_PAYMENT", amount: "3", status: "RJCT" }),
         tx({ code: "CARD_PAYMENT", amount: "0.00" }),
       ],
       opts,
     );
     expect(byMonth.size).toBe(0);
+  });
+
+  it("marks pending payments", () => {
+    const { byMonth } = bankExpenses([tx({ code: "CARD_PAYMENT", amount: "1.95", status: "PDNG", entry_reference: "p" })], opts);
+    expect(byMonth.get("2026-11")).toEqual([{ id: "bank:p", name: "Migros M Mart Shop Ville", amount: 1.95, date: "2026-11-30", category: "cat-essen", pending: true }]);
   });
 
   it("converts other currencies and reports those without a rate", () => {
@@ -76,10 +81,12 @@ describe("bankExpenses", () => {
 });
 
 describe("guessCategory", () => {
-  it("only uses categories the budget still has", () => {
+  it("goes by the names of the budget's categories", () => {
     expect(guessCategory("SBB CFF FFS", DEFAULT_CATEGORIES)).toBe("cat-mobilitaet");
     expect(guessCategory("Netflix.com", DEFAULT_CATEGORIES)).toBe("cat-abos");
     expect(guessCategory("SBB CFF FFS", [{ id: "mine", name: "Alles" }])).toBeUndefined();
+    expect(guessCategory("Restaurant Hiltl", [{ id: "cat-freizeit", name: "Sport" }])).toBeUndefined();
+    expect(guessCategory("Migros M Mart", [{ id: "x1", name: "Lebensmittel" }])).toBe("x1");
     expect(guessCategory("Bäckerei Hug", DEFAULT_CATEGORIES)).toBeUndefined();
   });
 });
@@ -119,6 +126,41 @@ describe("mergeBankExpenses", () => {
     expect(merged.months.map((m) => m.month)).toEqual(["2026-09", "2026-11"]);
     expect(merged.months[0].fixed).toEqual([{ name: "Miete", amount: 1500 }]);
     expect(merged.months[0].expenses).toEqual([{ id: "bank:s", name: "Denner", amount: 8 }]);
+  });
+});
+
+describe("mergeBankExpenses with pending payments", () => {
+  const month = (expenses: MonthExpense[]) => ({ ...EMPTY_BUDGET, months: [{ ...planMonth(EMPTY_BUDGET, "2026-12"), expenses }] });
+  const pendingMigros: MonthExpense = { id: "bank:p", name: "Einkauf", amount: 1.95, date: "2026-12-01", category: "cat-freizeit", pending: true };
+
+  it("books a pending payment under the same id, keeping the member's name and category", () => {
+    const { budget, added, pending } = mergeBankExpenses(
+      month([pendingMigros]),
+      new Map([["2026-12", [{ id: "bank:p", name: "Migros", amount: 2.05, date: "2026-12-02", category: "cat-essen" }]]]),
+      "2026-11-17",
+    );
+    expect(budget.months[0].expenses).toEqual([{ id: "bank:p", name: "Einkauf", amount: 2.05, date: "2026-12-02", category: "cat-freizeit" }]);
+    expect([added, pending]).toEqual([0, 0]);
+  });
+
+  it("drops a pending payment the bank no longer lists, and adds the booking under its new id", () => {
+    const { budget, added } = mergeBankExpenses(
+      month([pendingMigros, { id: "hand", name: "Kaffee", amount: 4 }]),
+      new Map([["2026-12", [{ id: "bank:b", name: "Migros", amount: 1.95, date: "2026-12-02" }]]]),
+      "2026-11-17",
+    );
+    expect(budget.months[0].expenses.map((e) => e.id)).toEqual(["hand", "bank:b"]);
+    expect(added).toBe(1);
+  });
+
+  it("keeps pending payments from before the sync window", () => {
+    const { budget } = mergeBankExpenses(month([pendingMigros]), new Map(), "2026-12-15");
+    expect(budget.months[0].expenses).toEqual([pendingMigros]);
+  });
+
+  it("counts payments still pending", () => {
+    const { pending, added } = mergeBankExpenses(month([pendingMigros]), new Map([["2026-12", [{ ...pendingMigros, amount: 2 }]]]), "2026-11-17");
+    expect([added, pending]).toEqual([0, 1]);
   });
 });
 

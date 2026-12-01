@@ -22,9 +22,12 @@ cp .env.example .env.local   # fill in, see "Sign-in" below
 npm run dev                  # http://localhost:3000
 ```
 
+Or, with the [Infisical CLI](https://infisical.com/docs/cli/overview) and access to the fnnzhrn project (linked in `.infisical.yaml`, environment `dev`), skip `.env.local`: `npm run dev:local` loads the secrets from Infisical and serves https://localhost:3000 with a self-signed certificate, which the Revolut callback needs. It points `BETTER_AUTH_URL` at localhost, so sign-in works there. The database is the live one.
+
 | Command             | Description                   |
 | ------------------- | ----------------------------- |
 | `npm run dev`       | Start the dev server          |
+| `npm run dev:local` | Dev server on https://localhost:3000 with the secrets from Infisical |
 | `npm run build`     | Production build              |
 | `npm start`         | Serve the production build    |
 | `npm test`          | Unit tests (Vitest)           |
@@ -146,13 +149,13 @@ A financial overview per account: **Einnahmen** (net income), **Fixkosten** (cos
 
 Under **Monate**, members can connect their Revolut account, and its card payments then fill the months' **Ausgaben** by themselves. It runs through [Enable Banking](https://enablebanking.com), an account-information provider regulated in Finland, and only reads. **Each member brings their own free Enable Banking app**, like the Claude key: in its free "restricted" mode an app only returns accounts its owner linked to it, so one shared app can't serve everyone.
 
-Setting it up (the card walks through it): create an account on enablebanking.com, add a **Production** application with the key generated in the browser, add `https://fnnzhrn.ch/api/bank/callback` (and `http://localhost:3000/api/bank/callback` for development) under **Allowed redirect URLs**, then **Link** Revolut (Lithuania, Personal) on the app to activate it for one's own accounts. The downloaded `.pem` is uploaded on the card. It's checked with Enable Banking, then stored AES-encrypted like the Claude key (`bank_connections`, created on first use). **Bei Revolut freigeben** sends the member to Revolut's consent, which comes back to `/api/bank/callback` and is valid for 180 days.
+Setting it up (the card walks through it): create an account on enablebanking.com, add a **Production** application with the key generated in the browser, add `https://fnnzhrn.ch/api/bank/callback` (and `https://localhost:3000/api/bank/callback` for `npm run dev:local`; Enable Banking only accepts https) under **Allowed redirect URLs**, then **Link** Revolut (Lithuania, Personal) on the app to activate it for one's own accounts. The downloaded `.pem` is uploaded on the card. It's checked with Enable Banking, then stored AES-encrypted like the Claude key (`bank_connections`, created on first use). **Bei Revolut freigeben** sends the member to Revolut's consent, which comes back to `/api/bank/callback` and is valid for 180 days.
 
 **Abgleichen** (`/api/bank/sync`) fetches the transactions since the last sync, less two weeks for late bookings (the first time: since 1 January), and adds them to their months (`src/lib/bank/import.ts`):
 
-- Booked card payments and ATM withdrawals count; card refunds are subtracted. Top-ups, currency exchanges and transfers are left out, so rent paid by transfer doesn't count on top of the fixed costs. Pending payments wait for the next sync, since their amount can still change.
+- Booked card payments and ATM withdrawals count; card refunds are subtracted. Top-ups, currency exchanges and transfers are left out, so rent paid by transfer doesn't count on top of the fixed costs. Pending payments come in marked «ausstehend»; every sync replaces those from its window with what the bank says then, so one booked under a new id isn't counted twice, and one booked under the same id keeps the member's name and category.
 - Other currencies are converted at today's rate (Yahoo), and the booked amount is kept beside it.
-- A merchant's name suggests a category, for the default categories that still exist (Migros → Essen & Haushalt, SBB → Mobilität, …).
+- A merchant's name suggests one of the member's categories, picked by the category's name, so renamed or custom categories work too (Migros → a category called Essen or Lebensmittel, SBB → Mobilität, …). Nothing fits, no category.
 - Expenses from the bank have ids starting with `bank:`. A sync never changes one that's already there, so renaming or recategorising sticks, and removing one puts its id in the budget's `bankSkipped`, so it doesn't come back. A month that isn't in the budget yet starts from the current plan.
 - The page sends its own budget with the sync, so changes it hasn't saved yet aren't lost.
 

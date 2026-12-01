@@ -46,18 +46,24 @@ export function BankConnect({ budget, onSynced }: { budget: Budget; onSynced: (b
     budgetRef.current = budget;
   }, [budget]);
 
+  // One sync at a time: two at once would each merge into the same budget, and the slower one would win.
+  const syncing = useRef(false);
   const sync = async () => {
+    if (syncing.current) return;
+    syncing.current = true;
     setBusy(true);
     setMessage(null);
     try {
       const res = await send("POST", "/api/bank/sync", { data: budgetRef.current });
       onSynced(res.data);
       const missing = res.missingRate?.length ? ` Ohne Kurs übersprungen: ${res.missingRate.join(", ")}.` : "";
-      setMessage({ text: res.added ? `${res.added} neue Zahlungen übernommen.${missing}` : `Nichts Neues seit dem letzten Abgleich.${missing}` });
+      const open = res.pending ? ` ${res.pending} davon noch ausstehend.` : "";
+      setMessage({ text: res.added ? `${res.added} neue Zahlungen übernommen.${open}${missing}` : `Nichts Neues seit dem letzten Abgleich.${open}${missing}` });
       setStatus(await send("GET", "/api/bank"));
     } catch (e) {
       setMessage({ text: (e as Error).message, error: true });
     } finally {
+      syncing.current = false;
       setBusy(false);
     }
   };
@@ -151,7 +157,7 @@ export function BankConnect({ budget, onSynced }: { budget: Budget; onSynced: (b
   return (
     <Card
       title="Revolut"
-      hint="Kartenzahlungen und Bargeldbezüge kommen als Ausgaben in ihren Monat, Rückerstattungen werden abgezogen. Aufladungen, Umtausch und Überweisungen bleiben weg, damit z. B. die Miete nicht doppelt zählt. Fremdwährungen werden zum heutigen Kurs umgerechnet. Was du entfernst, kommt beim nächsten Abgleich nicht wieder."
+      hint="Kartenzahlungen und Bargeldbezüge kommen als Ausgaben in ihren Monat, Rückerstattungen werden abgezogen. Noch nicht verbuchte Zahlungen sind als «ausstehend» markiert und werden beim nächsten Abgleich aktualisiert. Aufladungen, Umtausch und Überweisungen bleiben weg, damit z. B. die Miete nicht doppelt zählt. Fremdwährungen werden zum heutigen Kurs umgerechnet. Was du entfernst, kommt beim nächsten Abgleich nicht wieder."
       action={
         <button className={primaryButtonClass} disabled={busy} onClick={sync}>
           {busy ? "Abgleichen …" : "Abgleichen"}

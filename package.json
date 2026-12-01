@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:local": "infisical run --silent -- sh -c 'BETTER_AUTH_URL=https://localhost:3000 next dev --experimental-https'",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

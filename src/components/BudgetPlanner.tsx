@@ -769,6 +769,7 @@ function ExpensesCard({
                   <p className="mt-0.5 truncate px-0.5 text-xs text-zinc-500 tabular-nums">
                     Revolut{e.date && ` · ${dayLabel(e.date)}`}
                     {e.original && ` · ${e.original}`}
+                    {e.pending && <span className="text-amber-600 dark:text-amber-500"> · ausstehend</span>}
                   </p>
                 )}
               </div>
