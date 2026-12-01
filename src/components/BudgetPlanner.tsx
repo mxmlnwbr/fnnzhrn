@@ -172,7 +172,7 @@ export function BudgetPlanner({ initial, owner = false }: { initial: Budget; own
       </header>
 
       {view === "daily" && owner ? (
-        <DailyBudget budget={budget} bank={bank} format={m} onChange={updateMonth} />
+        <DailyBudget budget={budget} bank={bank} format={m} onChange={updateMonth} onCycleDay={(cycleDay) => setBudget((b) => ({ ...b, cycleDay }))} />
       ) : view === "months" ? (
         <MonthsView budget={budget} format={m} onChange={updateMonth} bank={owner ? bank : undefined} />
       ) : view === "history" ? (

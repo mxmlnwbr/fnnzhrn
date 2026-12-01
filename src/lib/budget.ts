@@ -59,6 +59,8 @@ export interface Budget {
   months: BudgetMonth[];
   /** Ids of bank expenses the member removed, so the next sync doesn't bring them back. */
   bankSkipped?: string[];
+  /** The day of the month the Tagesbudget's cycle starts on, 1 to 28 (default 25, see daily.ts). */
+  cycleDay?: number;
 }
 
 /** A fixed cost as it was taken over into a month, per month. */
@@ -441,6 +443,7 @@ export function normalizeBudget(data: unknown): Budget {
     note: typeof d.note === "string" ? d.note.slice(0, 5000) : "",
     history: normalizeHistory(d.history),
     months: normalizeMonths(d.months),
+    ...(Number.isInteger(d.cycleDay) && (d.cycleDay as number) >= 1 && (d.cycleDay as number) <= 28 ? { cycleDay: d.cycleDay as number } : {}),
     ...(Array.isArray(d.bankSkipped)
       ? { bankSkipped: d.bankSkipped.filter((x): x is string => typeof x === "string" && x.length <= 100).slice(-MAX_SKIPPED) }
       : {}),
