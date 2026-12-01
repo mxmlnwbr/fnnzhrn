@@ -52,6 +52,9 @@ create table if not exists "verification" (
 -- Only users marked here may use the tools; mark members by hand:
 --   update "user" set "authorized" = true where "email" in ('a@example.ch', 'b@example.ch');
 alter table "user" add column if not exists "authorized" boolean not null default false;
+-- The owner sees extras nobody else gets (Revolut, Tagesbudget). Mark exactly one account:
+--   update "user" set "owner" = true where "email" = 'you@example.ch';
+alter table "user" add column if not exists "owner" boolean not null default false;
 
 create index if not exists "session_userId_idx" on "session" ("userId");
 create index if not exists "account_userId_idx" on "account" ("userId");

@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 import { budgetDate, normalizeBudget } from "@/lib/budget";
 import { saveBudget } from "@/lib/budget-store";
 import { type BankTransaction, EnableBankingError, listTransactions } from "@/lib/bank/enable-banking";
@@ -18,7 +18,7 @@ const MAX_BYTES = 2_000_000;
  * own budget, so changes it hasn't saved yet aren't lost.
  */
 export async function POST(request: Request) {
-  const id = await requireUser(request);
+  const id = await requireOwner(request);
   if (id instanceof Response) return id;
   const text = await request.text();
   if (text.length > MAX_BYTES) return Response.json({ error: "Budget too large" }, { status: 413 });
@@ -43,7 +43,8 @@ export async function POST(request: Request) {
 
   let transactions: BankTransaction[];
   try {
-    transactions = (await Promise.all(connection.accounts.map((a) => listTransactions(connection.creds, a.uid, from)))).flat();
+    const psu = { ip: request.headers.get("x-forwarded-for")?.split(",")[0].trim() || undefined, userAgent: request.headers.get("user-agent") ?? undefined };
+    transactions = (await Promise.all(connection.accounts.map((a) => listTransactions(connection.creds, a.uid, from, psu)))).flat();
   } catch (e) {
     if (e instanceof EnableBankingError && (e.status === 401 || e.status === 403 || e.status === 422))
       return Response.json({ error: `Revolut gibt die Daten nicht mehr frei: ${e.message}. Bitte neu verbinden.`, expired: true }, { status: 400 });

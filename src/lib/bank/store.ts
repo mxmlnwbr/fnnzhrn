@@ -1,8 +1,8 @@
 import "server-only";
 import type { Pool } from "pg";
 import { getPool } from "../db";
-import { decrypt, encrypt } from "../secret-box";
-import type { AppCredentials, BankAccount } from "./enable-banking";
+import { decrypt } from "../secret-box";
+import { type AppCredentials, type BankAccount, envCredentials } from "./enable-banking";
 
 let tableReady: Promise<unknown> | undefined;
 
@@ -24,6 +24,8 @@ function ensureTable(pool: Pool) {
          updated_at timestamptz not null default now()
        )`,
     )
+    // The app now comes from the environment; rows from when each member stored their own keep theirs.
+    .then(() => pool.query("alter table bank_connections alter column app_id drop not null, alter column private_key drop not null"))
     .catch((e) => {
       tableReady = undefined;
       throw e;
@@ -48,45 +50,38 @@ export interface BankConnection {
   syncedAt: Date | null;
 }
 
-/** The member's connection, or null when there is none (or its key can't be read after a secret change). */
+/**
+ * The owner's connection, or null when there is no Enable Banking app to call: the one from the environment,
+ * else one stored earlier (unreadable after a change of the session secret).
+ */
 export async function loadConnection(userId: string): Promise<BankConnection | null> {
   const { rows } = await (await pool()).query("select * from bank_connections where user_id = $1", [userId]);
   const r = rows[0];
-  if (!r) return null;
-  let privateKey: string;
-  try {
-    privateKey = decrypt(r.private_key);
-  } catch {
-    return null;
+  let creds = envCredentials();
+  if (!creds && r?.app_id && r.private_key) {
+    try {
+      creds = { appId: r.app_id, privateKey: decrypt(r.private_key) };
+    } catch {}
   }
+  if (!creds) return null;
   return {
-    creds: { appId: r.app_id, privateKey },
-    country: r.country,
-    bank: r.bank,
-    pendingState: r.pending_state,
-    sessionId: r.session_id,
-    accounts: r.accounts ?? [],
-    validUntil: r.valid_until,
-    syncedAt: r.synced_at,
+    creds,
+    country: r?.country ?? "LT",
+    bank: r?.bank ?? "Revolut",
+    pendingState: r?.pending_state ?? null,
+    sessionId: r?.session_id ?? null,
+    accounts: r?.accounts ?? [],
+    validUntil: r?.valid_until ?? null,
+    syncedAt: r?.synced_at ?? null,
   };
 }
 
-/** Stores a (new) Enable Banking app; any earlier bank session is dropped with the old app. */
-export async function saveApp(userId: string, creds: AppCredentials, country: string) {
-  await (await pool()).query(
-    `insert into bank_connections (user_id, app_id, private_key, country) values ($1, $2, $3, $4)
-     on conflict (user_id) do update set app_id = excluded.app_id, private_key = excluded.private_key, country = excluded.country,
-       pending_state = null, session_id = null, accounts = null, valid_until = null, synced_at = null, updated_at = now()`,
-    [userId, creds.appId, encrypt(creds.privateKey), country],
-  );
-}
-
 export async function savePendingState(userId: string, state: string, country: string) {
-  await (await pool()).query("update bank_connections set pending_state = $2, country = $3, updated_at = now() where user_id = $1", [
-    userId,
-    state,
-    country,
-  ]);
+  await (await pool()).query(
+    `insert into bank_connections (user_id, pending_state, country) values ($1, $2, $3)
+     on conflict (user_id) do update set pending_state = excluded.pending_state, country = excluded.country, updated_at = now()`,
+    [userId, state, country],
+  );
 }
 
 export async function saveSession(userId: string, sessionId: string, accounts: BankAccount[], validUntil: string) {
@@ -132,5 +127,5 @@ export function bankStatus(c: BankConnection | null): BankStatus {
   };
 }
 
-/** Where the bank sends the member back to; it must be one of the redirect URLs of their Enable Banking app. */
+/** Where the bank sends the owner back to; it must be one of the redirect URLs of the Enable Banking app. */
 export const callbackUrl = (request: Request) => `${new URL(request.url).origin}/api/bank/callback`;

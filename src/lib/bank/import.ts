@@ -167,3 +167,26 @@ export function removedBankIds(before: MonthExpense[], after: MonthExpense[]): s
   const kept = new Set(after.map((e) => e.id));
   return before.filter((e) => isBankExpense(e) && !kept.has(e.id)).map((e) => e.id);
 }
+
+/**
+ * `synced` (what a sync made of the budget the page sent) applied to `current` (the page's budget by the time
+ * the sync came back): the bank's expenses from `synced`, everything typed in from `current`, so an entry
+ * made or removed while the sync ran isn't lost or brought back.
+ */
+export function withBankFrom(current: Budget, synced: Budget): Budget {
+  const keys = [...new Set([...current.months, ...synced.months].map((m) => m.month))].sort();
+  const skipped = new Set(current.bankSkipped);
+  const months = keys.map((key) => {
+    const mine = current.months.find((m) => m.month === key);
+    const theirs = synced.months.find((m) => m.month === key);
+    const base = mine ?? theirs!;
+    return {
+      ...base,
+      expenses: [
+        ...(mine?.expenses.filter((e) => !isBankExpense(e)) ?? []),
+        ...(theirs ?? mine)!.expenses.filter((e) => isBankExpense(e) && !skipped.has(e.id)),
+      ],
+    };
+  });
+  return { ...current, months };
+}

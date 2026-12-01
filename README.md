@@ -52,7 +52,7 @@ src/
     api/quotes, history, search, resolve Depot market data (yahoo-finance2)
     api/cockpit/*          Cockpit data (see below)
     api/budget             The signed-in user's financial overview
-    api/bank, bank/callback, bank/sync  Revolut through the member's own Enable Banking app (see Finanzen → Revolut)
+    api/bank, bank/callback, bank/sync  Revolut through the owner's Enable Banking app (see Finanzen → Owner extras)
     assistant/embed        The assistant chat alone, for the Cockpit's iframe (/assistant redirects to /depot)
     api/assistant/chat     Answers a question with the user's own Claude API key, streamed
     api/assistant/key      Connects or removes the key; reports what the assistant has cost
@@ -62,6 +62,7 @@ src/
     auth-client.ts         Browser side of sign-in
     cockpit/               Cockpit data sources; screens.ts defines markets and screens, screener.ts runs them on Yahoo
     budget.ts              Financial overview: data model and totals
+    daily.ts               Tagesbudget: what is left to spend today (owner only)
     budget-store.ts, budget-seeds.ts  Loading and saving it; spreadsheets imported per account
     bank/                  Enable Banking client, the connection store, and turning card payments into expenses
     secret-box.ts          Encrypts the keys members store (Claude, Enable Banking)
@@ -145,11 +146,13 @@ Gainers/losers, the Schnäppchen-Radar and Value-Chancen each come per market: U
 
 A financial overview per account: **Einnahmen** (net income), **Fixkosten** (costs that are certain each month or year) and **Investieren** (what goes into the 3rd pillar, shares and so on). Each entry is paid per month, per year, or per month 13× (a salary with a 13th month's pay). The top cards and the split bar show income, fixed costs, investments and what is left, per month or per year, with the fixed-cost share and the savings rate. Monthly figures leave out the 13th month's pay; yearly ones include it and spread yearly costs over twelve months. Changes save to the `budgets` table as you type.
 
-### Revolut
+### Owner extras: Revolut and Tagesbudget
 
-Under **Monate**, members can connect their Revolut account, and its card payments then fill the months' **Ausgaben** by themselves. It runs through [Enable Banking](https://enablebanking.com), an account-information provider regulated in Finland, and only reads. **Each member brings their own free Enable Banking app**, like the Claude key: in its free "restricted" mode an app only returns accounts its owner linked to it, so one shared app can't serve everyone.
+One account, marked `owner` in the database (`update "user" set "owner" = true where "email" = '…';`, see `db/schema.sql`), gets two extras nobody else sees or can call: the bank routes answer 403 to everyone else (`requireOwner` in `src/lib/auth.ts`).
 
-Setting it up (the card walks through it): create an account on enablebanking.com, add a **Production** application with the key generated in the browser, add `https://fnnzhrn.ch/api/bank/callback` (and `https://localhost:3000/api/bank/callback` for `npm run dev:local`; Enable Banking only accepts https) under **Allowed redirect URLs**, then **Link** Revolut (Lithuania, Personal) on the app to activate it for one's own accounts. The downloaded `.pem` is uploaded on the card. It's checked with Enable Banking, then stored AES-encrypted like the Claude key (`bank_connections`, created on first use). **Bei Revolut freigeben** sends the member to Revolut's consent, which comes back to `/api/bank/callback` and is valid for 180 days.
+**Revolut.** Its card payments fill the months' **Ausgaben** by themselves, through [Enable Banking](https://enablebanking.com), an account-information provider regulated in Finland, which only reads. In its free "restricted" mode an Enable Banking app only returns the accounts its owner linked to it, which is why this is owner-only. The app comes from the environment: `ENABLE_BANKING_APP_ID` and `ENABLE_BANKING_PRIVATE_KEY` (the downloaded `.pem`, with its newlines, `\n`, or base64), in Infisical and in Vercel. Without them, a connection stored earlier from the old per-member setup is used if it can still be read. The app needs `https://fnnzhrn.ch/api/bank/callback`, `https://www.fnnzhrn.ch/api/bank/callback` and, for `npm run dev:local`, `https://localhost:3000/api/bank/callback` under **Allowed redirect URLs** (Enable Banking only accepts https). **Bei Revolut freigeben** sends the owner to Revolut's consent, which comes back to `/api/bank/callback` and is valid for 180 days; the session is kept in `bank_connections` (created on first use).
+
+**Tagesbudget** (**Heute**, the owner's first view): the month's income less its fixed costs, divided by the days of the month, is what each day adds; everything spent this month comes off (`src/lib/daily.ts`). So with 3'100 for a 31-day month, there's 100 on the 1st, 200 on the 2nd if nothing was spent, and so on. One big number shows what's left today; **+** enters income, **−** an expense, both dated today into the month's expenses (income as a negative amount). Revolut is synced when the page opens, when it comes back to the front, and every three minutes while it's open, passing the owner's IP and browser to Enable Banking so the bank counts it as the owner being there (banks limit unattended reads to four a day). What's typed while a sync runs is kept (`withBankFrom`).
 
 **Abgleichen** (`/api/bank/sync`) fetches the transactions since the last sync, less two weeks for late bookings (the first time: since 1 January), and adds them to their months (`src/lib/bank/import.ts`):
 
@@ -159,7 +162,7 @@ Setting it up (the card walks through it): create an account on enablebanking.co
 - Expenses from the bank have ids starting with `bank:`. A sync never changes one that's already there, so renaming or recategorising sticks, and removing one puts its id in the budget's `bankSkipped`, so it doesn't come back. A month that isn't in the budget yet starts from the current plan.
 - The page sends its own budget with the sync, so changes it hasn't saved yet aren't lost.
 
-Revolut only gives out more than the last 90 days in the minutes right after the consent, which is why the first sync runs as soon as the member comes back from Revolut. **Trennen** ends the session at Enable Banking and deletes the app and key; imported expenses stay.
+Revolut only gives out more than the last 90 days in the minutes right after the consent, which is why the first sync runs as soon as the owner comes back from Revolut. **Trennen** ends the session at Enable Banking; imported expenses stay.
 
 The `budgets` table is created on first use. To bring in an existing overview, add it to `src/lib/budget-seeds.ts` under the account's email: the account starts with it the first time it opens Finanzen, and from then on only what's saved counts.
 

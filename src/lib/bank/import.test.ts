@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CATEGORIES, EMPTY_BUDGET, type MonthExpense, normalizeBudget, planMonth } from "../budget";
 import type { BankTransaction } from "./enable-banking";
-import { bankExpenses, guessCategory, mergeBankExpenses, removedBankIds } from "./import";
+import { bankExpenses, guessCategory, mergeBankExpenses, removedBankIds, withBankFrom } from "./import";
 
 const tx = (over: Partial<BankTransaction> & { code: string; amount: string; currency?: string }): BankTransaction => ({
   entry_reference: over.entry_reference ?? `ref-${Math.random()}`,
@@ -191,5 +191,15 @@ describe("normalizeBudget with bank fields", () => {
   it("holds a month with more than 200 payments", () => {
     const expenses = Array.from({ length: 450 }, (_, i) => ({ id: `bank:${i}`, name: "x", amount: 1 }));
     expect(normalizeBudget({ months: [{ month: "2026-11", expenses }] }).months[0].expenses).toHaveLength(450);
+  });
+});
+
+describe("withBankFrom", () => {
+  const month = (expenses: MonthExpense[]) => ({ ...planMonth(EMPTY_BUDGET, "2026-12"), expenses });
+  it("takes the bank's expenses from the sync and the typed-in ones from the page", () => {
+    const sent = { ...EMPTY_BUDGET, months: [month([{ id: "hand", name: "Kaffee", amount: 4 }])] };
+    const synced = { ...sent, months: [month([{ id: "hand", name: "Kaffee", amount: 4 }, { id: "bank:a", name: "Migros", amount: 9 }, { id: "bank:b", name: "SBB", amount: 3 }])] };
+    const current = { ...sent, months: [month([{ id: "new", name: "Glace", amount: 5 }])], bankSkipped: ["bank:b"] };
+    expect(withBankFrom(current, synced).months[0].expenses.map((e) => e.id)).toEqual(["new", "bank:a"]);
   });
 });
