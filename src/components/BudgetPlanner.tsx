@@ -30,7 +30,9 @@ import {
   summarizeMonth,
   withSnapshots,
 } from "@/lib/budget";
+import { isBankExpense, removedBankIds } from "@/lib/bank/import";
 import { formatMoney } from "@/lib/currency";
+import { BankConnect } from "./BankConnect";
 import { buttonClass, Card, inputClass, pnlClass, segmentClass } from "./ui";
 
 type Period = keyof Amounts;
@@ -162,7 +164,14 @@ export function BudgetPlanner({ initial }: { initial: Budget }) {
         <MonthsView
           budget={budget}
           format={m}
-          onChange={(month) => setBudget((b) => ({ ...b, months: [...b.months.filter((x) => x.month !== month.month), month] }))}
+          onChange={(month, skipped) =>
+            setBudget((b) => ({
+              ...b,
+              months: [...b.months.filter((x) => x.month !== month.month), month].sort((x, y) => x.month.localeCompare(y.month)),
+              ...(skipped.length ? { bankSkipped: [...(b.bankSkipped ?? []), ...skipped] } : {}),
+            }))
+          }
+          onSynced={(synced) => setBudgetState(withSnapshots(synced, new Date()))}
         />
       ) : view === "history" ? (
         <HistoryCard
@@ -617,7 +626,18 @@ const monthLabel = (key: string) => `${MONTH_NAMES[Number(key.slice(5)) - 1]} ${
  * One month at a time: income, fixed costs and investments come over from the plan by themselves, and
  * what else was spent is entered by hand. The current month follows the plan until it ends; see withCurrentMonth.
  */
-function MonthsView({ budget, format, onChange }: { budget: Budget; format: (v: number) => string; onChange: (month: BudgetMonth) => void }) {
+function MonthsView({
+  budget,
+  format,
+  onChange,
+  onSynced,
+}: {
+  budget: Budget;
+  format: (v: number) => string;
+  /** `skipped`: bank expenses removed with this change, kept out of later syncs. */
+  onChange: (month: BudgetMonth, skipped: string[]) => void;
+  onSynced: (budget: Budget) => void;
+}) {
   const current = budgetMonth(new Date());
   const [selected, setSelected] = useState(current);
   const month = budget.months.find((x) => x.month === selected) ?? planMonth(budget, selected);
@@ -625,10 +645,11 @@ function MonthsView({ budget, format, onChange }: { budget: Budget; format: (v: 
   const index = keys.indexOf(selected);
   const s = summarizeMonth(month);
   const live = month.month === current;
-  const setExpenses = (expenses: MonthExpense[]) => onChange({ ...month, expenses });
+  const setExpenses = (expenses: MonthExpense[]) => onChange({ ...month, expenses }, removedBankIds(month.expenses, expenses));
 
   return (
     <>
+      <BankConnect budget={budget} onSynced={onSynced} />
       <div className="flex items-center justify-between gap-2">
         <button className={buttonClass} disabled={index <= 0} onClick={() => setSelected(keys[index - 1])} aria-label="Monat davor">
           ‹
@@ -648,7 +669,7 @@ function MonthsView({ budget, format, onChange }: { budget: Budget; format: (v: 
         <Stat
           label="Ausgaben"
           value={format(s.spent)}
-          sub={month.planned > 0 ? `${s.left < 0 ? "über Budget" : "noch"} ${format(Math.abs(s.left))} von ${format(month.planned)}` : "von Hand erfasst"}
+          sub={month.planned > 0 ? `${s.left < 0 ? "über Budget" : "noch"} ${format(Math.abs(s.left))} von ${format(month.planned)}` : "erfasst"}
           negative={month.planned > 0 && s.left < 0}
         />
         <Stat label="Frei verfügbar" value={format(s.free)} sub="nach allem" negative={s.free < 0} />
@@ -740,15 +761,18 @@ function ExpensesCard({
       </form>
       {month.expenses.length > 0 && (
         <ul className="mt-3 divide-y divide-zinc-100 border-t border-zinc-200 pt-3 sm:space-y-2 sm:divide-y-0 dark:divide-zinc-800 dark:border-zinc-800">
-          {month.expenses.map((e) => (
+          {newestFirst(month.expenses).map((e) => (
             <li key={e.id} className="grid grid-cols-[1fr_7rem_auto] items-center gap-1.5 py-2.5 first:pt-0 last:pb-0 sm:grid-cols-[1fr_9rem_6.5rem_auto] sm:py-0">
-              <input
-                className={`${inputClass} col-start-1 row-start-1 sm:col-auto sm:row-auto`}
-                aria-label="Bezeichnung"
-                placeholder="Ausgabe"
-                value={e.name}
-                onChange={(ev) => update(e.id, { name: ev.target.value })}
-              />
+              <div className="col-start-1 row-start-1 min-w-0 sm:col-auto sm:row-auto">
+                <input className={inputClass} aria-label="Bezeichnung" placeholder="Ausgabe" value={e.name} onChange={(ev) => update(e.id, { name: ev.target.value })} />
+                {isBankExpense(e) && (
+                  <p className="mt-0.5 truncate px-0.5 text-xs text-zinc-500 tabular-nums">
+                    Revolut{e.date && ` · ${dayLabel(e.date)}`}
+                    {e.original && ` · ${e.original}`}
+                    {e.pending && <span className="text-amber-600 dark:text-amber-500"> · ausstehend</span>}
+                  </p>
+                )}
+              </div>
               {select(e.category ?? "", (c) => update(e.id, { category: c || undefined }), `Kategorie ${e.name}`)}
               <input
                 className={`${inputClass} col-start-2 row-start-1 text-right tabular-nums sm:col-auto sm:row-auto`}
@@ -775,6 +799,12 @@ function ExpensesCard({
     </Card>
   );
 }
+
+/** Typed-in expenses first, as entered, then those from the bank, the latest first. */
+const newestFirst = (expenses: MonthExpense[]) =>
+  [...expenses.filter((e) => !isBankExpense(e)), ...expenses.filter(isBankExpense).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))];
+
+const dayLabel = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString("de-CH", { day: "numeric", month: "short" });
 
 /** Fixed costs and expenses of the month per category, each with a bar of its share. */
 function MonthCategoriesCard({ month, categories, format }: { month: BudgetMonth; categories: Category[]; format: (v: number) => string }) {

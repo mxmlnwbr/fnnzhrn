@@ -22,9 +22,12 @@ cp .env.example .env.local   # fill in, see "Sign-in" below
 npm run dev                  # http://localhost:3000
 ```
 
+Or, with the [Infisical CLI](https://infisical.com/docs/cli/overview) and access to the fnnzhrn project (linked in `.infisical.yaml`, environment `dev`), skip `.env.local`: `npm run dev:local` loads the secrets from Infisical and serves https://localhost:3000 with a self-signed certificate, which the Revolut callback needs. It points `BETTER_AUTH_URL` at localhost, so sign-in works there. The database is the live one.
+
 | Command             | Description                   |
 | ------------------- | ----------------------------- |
 | `npm run dev`       | Start the dev server          |
+| `npm run dev:local` | Dev server on https://localhost:3000 with the secrets from Infisical |
 | `npm run build`     | Production build              |
 | `npm start`         | Serve the production build    |
 | `npm test`          | Unit tests (Vitest)           |
@@ -49,6 +52,7 @@ src/
     api/quotes, history, search, resolve Depot market data (yahoo-finance2)
     api/cockpit/*          Cockpit data (see below)
     api/budget             The signed-in user's financial overview
+    api/bank, bank/callback, bank/sync  Revolut through the member's own Enable Banking app (see Finanzen → Revolut)
     assistant/embed        The assistant chat alone, for the Cockpit's iframe (/assistant redirects to /depot)
     api/assistant/chat     Answers a question with the user's own Claude API key, streamed
     api/assistant/key      Connects or removes the key; reports what the assistant has cost
@@ -59,10 +63,12 @@ src/
     cockpit/               Cockpit data sources; screens.ts defines markets and screens, screener.ts runs them on Yahoo
     budget.ts              Financial overview: data model and totals
     budget-store.ts, budget-seeds.ts  Loading and saving it; spreadsheets imported per account
+    bank/                  Enable Banking client, the connection store, and turning card payments into expenses
+    secret-box.ts          Encrypts the keys members store (Claude, Enable Banking)
     portfolio.ts, storage.ts, sync.ts, swissquote.ts, yuh.ts, ...  Depot logic
     assistant/             The assistant's tools (tools.ts), pricing and stored keys and usage
   components/              Depot UI; site/ holds the landing and sign-in components
-db/schema.sql              Database tables for sign-in, depots, budgets and the assistant
+db/schema.sql              Database tables for sign-in, depots, budgets and the assistant (bank_connections is created on first use)
 ```
 
 Every tool route checks the session on the server: the proxy only does a fast cookie check and redirects, while `/cockpit`, all `/api/*` routes except sign-in, and the depot sync verify the session themselves and answer 401 (or redirect) otherwise. They also require the account to be authorized (see below) and answer 403 (or redirect to `/login`, which says the account isn't approved yet) otherwise.
@@ -138,6 +144,22 @@ Gainers/losers, the Schnäppchen-Radar and Value-Chancen each come per market: U
 ## Finanzen
 
 A financial overview per account: **Einnahmen** (net income), **Fixkosten** (costs that are certain each month or year) and **Investieren** (what goes into the 3rd pillar, shares and so on). Each entry is paid per month, per year, or per month 13× (a salary with a 13th month's pay). The top cards and the split bar show income, fixed costs, investments and what is left, per month or per year, with the fixed-cost share and the savings rate. Monthly figures leave out the 13th month's pay; yearly ones include it and spread yearly costs over twelve months. Changes save to the `budgets` table as you type.
+
+### Revolut
+
+Under **Monate**, members can connect their Revolut account, and its card payments then fill the months' **Ausgaben** by themselves. It runs through [Enable Banking](https://enablebanking.com), an account-information provider regulated in Finland, and only reads. **Each member brings their own free Enable Banking app**, like the Claude key: in its free "restricted" mode an app only returns accounts its owner linked to it, so one shared app can't serve everyone.
+
+Setting it up (the card walks through it): create an account on enablebanking.com, add a **Production** application with the key generated in the browser, add `https://fnnzhrn.ch/api/bank/callback` (and `https://localhost:3000/api/bank/callback` for `npm run dev:local`; Enable Banking only accepts https) under **Allowed redirect URLs**, then **Link** Revolut (Lithuania, Personal) on the app to activate it for one's own accounts. The downloaded `.pem` is uploaded on the card. It's checked with Enable Banking, then stored AES-encrypted like the Claude key (`bank_connections`, created on first use). **Bei Revolut freigeben** sends the member to Revolut's consent, which comes back to `/api/bank/callback` and is valid for 180 days.
+
+**Abgleichen** (`/api/bank/sync`) fetches the transactions since the last sync, less two weeks for late bookings (the first time: since 1 January), and adds them to their months (`src/lib/bank/import.ts`):
+
+- Booked card payments and ATM withdrawals count; card refunds are subtracted. Top-ups, currency exchanges and transfers are left out, so rent paid by transfer doesn't count on top of the fixed costs. Pending payments come in marked «ausstehend»; every sync replaces those from its window with what the bank says then, so one booked under a new id isn't counted twice, and one booked under the same id keeps the member's name and category.
+- Other currencies are converted at today's rate (Yahoo), and the booked amount is kept beside it.
+- A merchant's name suggests one of the member's categories, picked by the category's name, so renamed or custom categories work too (Migros → a category called Essen or Lebensmittel, SBB → Mobilität, …). Nothing fits, no category.
+- Expenses from the bank have ids starting with `bank:`. A sync never changes one that's already there, so renaming or recategorising sticks, and removing one puts its id in the budget's `bankSkipped`, so it doesn't come back. A month that isn't in the budget yet starts from the current plan.
+- The page sends its own budget with the sync, so changes it hasn't saved yet aren't lost.
+
+Revolut only gives out more than the last 90 days in the minutes right after the consent, which is why the first sync runs as soon as the member comes back from Revolut. **Trennen** ends the session at Enable Banking and deletes the app and key; imported expenses stay.
 
 The `budgets` table is created on first use. To bring in an existing overview, add it to `src/lib/budget-seeds.ts` under the account's email: the account starts with it the first time it opens Finanzen, and from then on only what's saved counts.
 

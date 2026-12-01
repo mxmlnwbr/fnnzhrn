@@ -57,6 +57,8 @@ export interface Budget {
   history: BudgetSnapshot[];
   /** What was actually spent, month by month, oldest first. */
   months: BudgetMonth[];
+  /** Ids of bank expenses the member removed, so the next sync doesn't bring them back. */
+  bankSkipped?: string[];
 }
 
 /** A fixed cost as it was taken over into a month, per month. */
@@ -66,12 +68,18 @@ export interface MonthLine {
   category?: string;
 }
 
-/** Something spent in a month, entered by hand. */
+/** Something spent in a month, entered by hand or brought in from the bank (id starting with "bank:"). */
 export interface MonthExpense {
   id: string;
   name: string;
   amount: number;
   category?: string;
+  /** "YYYY-MM-DD", for expenses from the bank. */
+  date?: string;
+  /** The amount as the bank booked it when that was another currency, e.g. "12.50 EUR". */
+  original?: string;
+  /** From the bank and not booked yet: the amount can still change, and the next sync updates it. */
+  pending?: boolean;
 }
 
 /**
@@ -313,6 +321,9 @@ const MAX_ITEMS = 200;
 const MAX_SNAPSHOTS = 100;
 const MAX_CATEGORIES = 50;
 const MAX_MONTHS = 240;
+// A month of card payments can run past the 200 items a plan section holds.
+const MAX_EXPENSES = 1000;
+const MAX_SKIPPED = 10_000;
 
 function normalizeCategories(value: unknown): Category[] {
   // Budgets saved before there were categories start with the defaults.
@@ -392,18 +403,21 @@ function normalizeMonths(value: unknown): BudgetMonth[] {
     if (!raw || typeof raw !== "object") continue;
     const m = raw as Partial<Record<keyof BudgetMonth, unknown>>;
     if (typeof m.month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(m.month)) continue;
-    const list = (v: unknown) => (Array.isArray(v) ? v.slice(0, MAX_ITEMS).filter((x) => x && typeof x === "object") : []);
+    const list = (v: unknown, max = MAX_ITEMS) => (Array.isArray(v) ? v.slice(0, max).filter((x) => x && typeof x === "object") : []);
     byMonth.set(m.month, {
       month: m.month,
       income: finite(m.income),
       invest: finite(m.invest),
       planned: finite(m.planned),
       fixed: list(m.fixed).map((l) => ({ name: text(l.name, 200), amount: finite(l.amount), ...category(l.category) })),
-      expenses: list(m.expenses).map((e, i) => ({
+      expenses: list(m.expenses, MAX_EXPENSES).map((e, i) => ({
         id: typeof e.id === "string" && e.id ? e.id.slice(0, 100) : `${m.month}-${i}`,
         name: text(e.name, 200),
         amount: finite(e.amount),
         ...category(e.category),
+        ...(typeof e.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.date) ? { date: e.date } : {}),
+        ...(typeof e.original === "string" && e.original ? { original: e.original.slice(0, 40) } : {}),
+        ...(e.pending === true ? { pending: true } : {}),
       })),
     });
   }
@@ -427,5 +441,8 @@ export function normalizeBudget(data: unknown): Budget {
     note: typeof d.note === "string" ? d.note.slice(0, 5000) : "",
     history: normalizeHistory(d.history),
     months: normalizeMonths(d.months),
+    ...(Array.isArray(d.bankSkipped)
+      ? { bankSkipped: d.bankSkipped.filter((x): x is string => typeof x === "string" && x.length <= 100).slice(-MAX_SKIPPED) }
+      : {}),
   };
 }
