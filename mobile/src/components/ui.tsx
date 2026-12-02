@@ -19,10 +19,12 @@ export function Button({
   title: string;
   onPress: () => void;
   busy?: boolean;
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "danger";
 }) {
   const colors = useColors();
-  const primary = variant === "primary";
+  const filled = variant !== "secondary";
+  const fill = variant === "danger" ? colors.down : colors.accent;
+  const onFill = variant === "danger" ? "#ffffff" : colors.accentFg;
   return (
     <Pressable
       accessibilityRole="button"
@@ -30,13 +32,13 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        primary ? { backgroundColor: colors.accent } : { borderColor: colors.line, borderWidth: StyleSheet.hairlineWidth },
+        filled ? { backgroundColor: fill } : { borderColor: colors.line, borderWidth: StyleSheet.hairlineWidth },
         { opacity: pressed || busy ? 0.7 : 1 },
       ]}>
       {busy ? (
-        <ActivityIndicator color={primary ? colors.accentFg : colors.fg} />
+        <ActivityIndicator color={filled ? onFill : colors.fg} />
       ) : (
-        <Text style={[styles.buttonText, { color: primary ? colors.accentFg : colors.fg }]}>{title}</Text>
+        <Text style={[styles.buttonText, { color: filled ? onFill : colors.fg }]}>{title}</Text>
       )}
     </Pressable>
   );

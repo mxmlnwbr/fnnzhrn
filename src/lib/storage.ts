@@ -329,6 +329,23 @@ export async function signOut() {
   onSignedOut();
 }
 
+/**
+ * Deletes the signed-in account and everything stored with it, after checking the password. On success the
+ * local copy goes too, unsynced edits included, as they belonged to the deleted account. Returns Better Auth's
+ * error, or null.
+ */
+export async function deleteAccount(password: string) {
+  if (!ENABLED) return null;
+  clearTimeout(pushTimer);
+  const { error } = await authClient.deleteUser({ password });
+  if (error) return error;
+  writeLocal(EMPTY, false);
+  setItem(OWNER_KEY, null);
+  setItem(EMAIL_KEY, null);
+  onSignedOut();
+  return null;
+}
+
 export async function retrySync() {
   await checkSession();
   // A recovered session already started syncing; otherwise sync again now.
