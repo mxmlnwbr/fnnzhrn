@@ -401,3 +401,12 @@
 .site .link-btn { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 0.875rem; cursor: pointer; }
 .site .link-btn:hover, .site .link-btn:focus-visible { text-decoration: underline; outline: none; }
 .site .card code { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 0.85em; }
+
+/* ---------- Datenschutz, Support ---------- */
+.site .legal { max-width: 680px; }
+.site .legal h1 { margin: 28px 0 8px; font-size: clamp(2rem, 8vw, 2.6rem); }
+.site .legal .lead { margin: 0 0 36px; color: var(--muted); }
+.site .legal section { margin: 0 0 32px; }
+.site .legal h2 { margin: 0 0 10px; }
+.site .legal p { margin: 0 0 12px; line-height: 1.6; }
+.site .legal a { color: var(--accent); }
