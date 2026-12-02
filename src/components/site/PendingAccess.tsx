@@ -11,7 +11,7 @@ export function PendingAccess({ email }: { email: string }) {
       <h2>Noch nicht freigeschaltet</h2>
       <p>
         Dein Konto <strong style={{ color: "var(--fg)", wordBreak: "break-all" }}>{email}</strong> ist erstellt, aber noch nicht für die Tools
-        freigeschaltet. Melde dich bei uns; sobald es freigeschaltet ist, lade diese Seite neu.
+        freigeschaltet. Wir prüfen neue Konten von Hand und schicken dir eine E-Mail, sobald es so weit ist; dann lade diese Seite neu.
       </p>
       <button
         type="button"

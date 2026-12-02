@@ -2,18 +2,12 @@ import "server-only";
 import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
-import { Resend } from "resend";
 import { getPool } from "./db";
 import { cleanEnv, syncConfigured } from "./env";
+import { sendMail, siteUrl } from "./mail";
 
 function createAuth() {
-  const resend = new Resend(cleanEnv(process.env.RESEND_API_KEY));
-  // Resend's test sender only delivers to the Resend account's own address; set EMAIL_FROM to a verified domain for others.
-  const from = cleanEnv(process.env.EMAIL_FROM) ?? "fnnzhrn <onboarding@resend.dev>";
-  async function send(to: string, subject: string, text: string) {
-    const { error } = await resend.emails.send({ from, to, subject, text });
-    if (error) throw new Error(`Couldn't send the email: ${error.message}`);
-  }
+  const send = sendMail;
   return betterAuth({
     database: getPool()!,
     secret: cleanEnv(process.env.BETTER_AUTH_SECRET),
@@ -62,6 +56,17 @@ function createAuth() {
       sendOnSignUp: true,
       sendOnSignIn: true,
       autoSignInAfterVerification: true,
+      // A confirmed address waits for the owner's approval: tell the owner, who approves it under /freigaben.
+      async afterEmailVerification(user) {
+        if ((user as { authorized?: boolean }).authorized) return;
+        const owners = await getPool()!.query<{ email: string }>(`select email from "user" where owner = true`);
+        if (!owners.rowCount) return;
+        await send(
+          owners.rows.map((o) => o.email),
+          `Neues Konto bei fnnzhrn: ${user.email}`,
+          `${user.email} hat ein Konto erstellt und die E-Mail-Adresse bestätigt.\n\nFreischalten oder ablehnen:\n${siteUrl()}/freigaben`,
+        ).catch((error) => console.error("Couldn't notify the owner of a new account", error));
+      },
       async sendVerificationEmail({ user, url }) {
         await send(
           user.email,

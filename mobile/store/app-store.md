@@ -67,7 +67,7 @@ real figures show: Depot, Finanzen (Monat) and Cockpit.
 - **Contact:** Maximilian Weber, e-mail and phone.
 - **Notes:**
 
-> fnnzhrn is a private finance tool for a circle of friends; accounts are created on https://www.fnnzhrn.ch and approved by hand. The demo account above is approved and has sample data in Depot (portfolio), Finanzen (budget) and Cockpit (markets). The app shows the same data as the website; it does not move money, place trades or give investment advice. Prices and news come from Yahoo Finance through our own server.
+> fnnzhrn is a private finance tool for a circle of friends; accounts are created in the app or on https://www.fnnzhrn.ch (email and password, with email confirmation) and approved by hand; until then the app shows a waiting screen with sign-out and account deletion. The demo account above is approved and has sample data in Depot (portfolio), Finanzen (budget) and Cockpit (markets). The app shows the same data as the website; it does not move money, place trades or give investment advice. Prices and news come from Yahoo Finance through our own server.
 
 ## App Privacy
 
