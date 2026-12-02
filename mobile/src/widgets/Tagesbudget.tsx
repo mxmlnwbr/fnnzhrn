@@ -2,33 +2,15 @@ import { HStack, Rectangle, RoundedRectangle, Text, VStack } from "@expo/ui/swif
 import { containerBackground, font, foregroundStyle, frame, lineLimit, minimumScaleFactor, monospacedDigit, padding } from "@expo/ui/swift-ui/modifiers";
 import { createWidget, type WidgetEnvironment } from "expo-widgets";
 
-/** One day in the outlook: today and the two after it. */
-export interface TagesbudgetDay {
-  /** "Heute", "Do", "Fr". */
-  label: string;
-  /** Formatted, e.g. "CHF 29.47". */
-  amount: string;
-  negative: boolean;
-  /** The bar above (left over) or below (overspent) the line, in points; the app scales them. */
-  up: number;
-  down: number;
-}
+import type { TagesbudgetProps } from "./Tagesbudget.types";
 
-export interface TagesbudgetProps {
-  /** Formatted, e.g. "CHF 43.77"; "–" until the app has sent a value. */
-  amount: string;
-  /** Under the amount in the small widget, e.g. "Tag 7 von 30". */
-  caption: string;
-  negative: boolean;
-  /** Today and the next two days if nothing more is spent; empty for the placeholder. */
-  days: TagesbudgetDay[];
-}
+export type { TagesbudgetDay, TagesbudgetProps } from "./Tagesbudget.types";
 
 /**
  * The Tagesbudget on the home screen: what can still be spent today, and in the medium size how it goes on
  * over the next two days if nothing more is spent, each with a bar above the line (left over) or below it
  * (overspent). The app sends the values (src/lib/tagesbudget-widget.ts), and only for the owner; everyone
- * else sees the placeholder.
+ * else sees the placeholder. This is the iOS layout (SwiftUI); Android's is in Tagesbudget.android.tsx.
  */
 const Tagesbudget = (props: TagesbudgetProps, environment: WidgetEnvironment) => {
   "widget";

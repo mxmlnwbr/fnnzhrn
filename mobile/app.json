@@ -58,9 +58,17 @@
                 ],
                 "initialLayout": "./src/widgets/Tagesbudget.tsx"
               },
-              "android": null
+              "android": {
+                "minWidth": 250,
+                "minHeight": 110,
+                "targetCellWidth": 4,
+                "targetCellHeight": 2,
+                "resizeMode": "both",
+                "initialLayout": "./src/widgets/Tagesbudget.android.tsx"
+              }
             }
-          ]
+          ],
+          "enableAndroid": true
         }
       ]
     ],

@@ -2,7 +2,7 @@ import type { Budget } from "@core/budget";
 import { dailyBudget } from "@core/daily";
 import { Platform } from "react-native";
 
-import type { TagesbudgetProps } from "@/widgets/Tagesbudget";
+import type { TagesbudgetProps } from "@/widgets/Tagesbudget.types";
 import { formatMoney } from "./format";
 
 const PLACEHOLDER: TagesbudgetProps = { amount: "–", caption: "Öffne fnnzhrn", negative: false, days: [] };
@@ -40,17 +40,24 @@ function props(budget: Budget, at: Date): TagesbudgetProps {
 }
 
 /**
- * Sends the owner's Tagesbudget to the home-screen widget: today's amount now, and each following midnight
- * the next day's share on top (and a fresh start when a cycle ends), so it keeps counting while the app is
- * closed. Anyone else, or no budget (signed out), gets the placeholder.
+ * Sends the owner's Tagesbudget to the home-screen widget. On iOS: today's amount now, and each following
+ * midnight the next day's share on top (and a fresh start when a cycle ends), so it keeps counting while the
+ * app is closed. On Android, which has no timelines: today's values. Anyone else, or no budget (signed out),
+ * gets the placeholder.
  */
 export function updateTagesbudgetWidget(budget: Budget | null, owner: boolean) {
-  if (Platform.OS !== "ios") return;
+  if (Platform.OS !== "ios" && Platform.OS !== "android") return;
   try {
-    // Loaded here: in a build without the widget extension (e.g. Expo Go) there's no native module for it.
+    // Loaded here: in a build without the widget (e.g. Expo Go) there's no native module for it. Metro picks
+    // Tagesbudget.android.tsx on Android.
     const Tagesbudget: typeof import("@/widgets/Tagesbudget").default = require("@/widgets/Tagesbudget").default;
     if (!budget || !owner) {
       Tagesbudget.updateSnapshot(PLACEHOLDER);
+      return;
+    }
+    // Android has no timeline: today's values, until the app sends the next ones.
+    if (Platform.OS === "android") {
+      Tagesbudget.updateSnapshot(props(budget, new Date()));
       return;
     }
     const now = new Date();
