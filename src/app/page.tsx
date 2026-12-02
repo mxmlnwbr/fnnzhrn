@@ -108,7 +108,7 @@ export default async function Home() {
           )}
         </main>
         <footer className="site-reveal" style={reveal(1.6)}>
-          © fnnzhrn · Keine Anlageberatung · <WeberStudioCredit />
+          © fnnzhrn · Keine Anlageberatung · <a href="/support">Support</a> · <a href="/datenschutz">Datenschutz</a> · <WeberStudioCredit />
         </footer>
       </div>
       {user?.authorized && <AssistantDock />}
