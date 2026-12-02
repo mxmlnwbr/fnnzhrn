@@ -5,13 +5,38 @@ import { Platform } from "react-native";
 import type { TagesbudgetProps } from "@/widgets/Tagesbudget";
 import { formatMoney } from "./format";
 
-const PLACEHOLDER: TagesbudgetProps = { amount: "–", caption: "Öffne fnnzhrn", negative: false };
+const PLACEHOLDER: TagesbudgetProps = { amount: "–", caption: "Öffne fnnzhrn", negative: false, days: [] };
+// The tallest bar in the outlook, in points (the widget leaves this much room above and below the line).
+const BAR = 26;
+const DAY = 86400_000;
 // The widget moves on by itself for this many days after the app last sent it the budget.
 const DAYS_AHEAD = 7;
 
+/**
+ * What the widget shows on the day of `at`: today's amount, and today and the next two days as they'd be if
+ * nothing more is spent (a new cycle starts afresh), each with a bar scaled to the largest of the three.
+ */
 function props(budget: Budget, at: Date): TagesbudgetProps {
-  const d = dailyBudget(budget, at);
-  return { amount: formatMoney(d.available, budget.currency), caption: `Tag ${d.day} von ${d.cycle.days}`, negative: d.available < 0 };
+  const today = dailyBudget(budget, at);
+  const outlook = [0, 1, 2].map((k) => {
+    const day = new Date(at.getTime() + k * DAY);
+    const value = k === 0 ? today.available : dailyBudget(budget, day).available;
+    return { day, value };
+  });
+  const max = Math.max(...outlook.map((o) => Math.abs(o.value)), 0.01);
+  const height = (v: number) => (v === 0 ? 0 : Math.max(3, Math.round((Math.abs(v) / max) * BAR)));
+  return {
+    amount: formatMoney(today.available, budget.currency),
+    caption: `Tag ${today.day} von ${today.cycle.days}`,
+    negative: today.available < 0,
+    days: outlook.map(({ day, value }, k) => ({
+      label: k === 0 ? "Heute" : day.toLocaleDateString("de-CH", { weekday: "short", timeZone: "Europe/Zurich" }).replace(".", ""),
+      amount: formatMoney(value, budget.currency),
+      negative: value < 0,
+      up: value > 0 ? height(value) : 0,
+      down: value < 0 ? height(value) : 0,
+    })),
+  };
 }
 
 /**
