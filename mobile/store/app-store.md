@@ -57,13 +57,13 @@ Primary Language** set it to **German**, or add German as a localization and put
 
 ## Screenshots
 
-At least three for the 6.9" iPhone (1320 × 2868), taken with a demo account so no real figures show:
-Depot, Finanzen (Monat) and Cockpit. A fourth with the widget on the home screen is optional.
+Three for the 6.9" iPhone (1320 × 2868) in [screenshots/](screenshots/), taken with the demo account so no
+real figures show: Depot, Finanzen (Monat) and Cockpit.
 
 ## App Review Information
 
-- **Sign-in required:** yes. Create a demo account on fnnzhrn.ch, set `authorized = true` for it in the
-  database (new accounts aren't let in otherwise), and fill it with sample data. Not the owner account.
+- **Sign-in required:** yes, with the demo account **appreview@weberstudio.ch** (authorized, sample data in
+  Depot and Finanzen, not the owner). Its password is not kept in the repo.
 - **Contact:** Maximilian Weber, e-mail and phone.
 - **Notes:**
 
