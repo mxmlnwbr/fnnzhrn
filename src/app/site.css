@@ -410,3 +410,4 @@
 .site .legal h2 { margin: 0 0 10px; }
 .site .legal p { margin: 0 0 12px; line-height: 1.6; }
 .site .legal a { color: var(--accent); }
+.site .pill-btn.approve { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #0b0d0c); font-weight: 600; }
