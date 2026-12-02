@@ -89,8 +89,8 @@ Tracking: **No.**
 Free. Countries as you like (Switzerland at least). For the EU, the trader status (Digital Services Act)
 has to be given under **Business → Agreements** first, or the app isn't offered there.
 
-## Open risk: deleting an account
+## Deleting an account
 
-Apple (guideline 5.1.1(v)) wants apps with accounts to let people delete their account from the app. The app
-doesn't create accounts itself, and the support page says how to have one deleted by e-mail, but a reviewer can
-still ask for a delete button in the app. If it comes back for that, add one under Konto.
+Apple (guideline 5.1.1(v)) wants apps with accounts to let people delete their account from the app. Since 1.0.1
+the app has it under **Konto → Konto löschen …** (password, then a confirmation); the web has the same in the
+account menu. Version 1.0 was submitted before that, so if review flags it, point to the next build.

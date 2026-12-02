@@ -33,6 +33,9 @@ function createAuth() {
       updateAge: 60 * 60 * 24,
     },
     user: {
+      // Members delete their own account in the app or under Konto on the web; the password confirms it, as
+      // sessions last a year and are rarely "fresh". Everything they stored goes with it (on delete cascade).
+      deleteUser: { enabled: true },
       additionalFields: {
         // Set by hand in the database for members; everyone else can sign in but not use the tools.
         authorized: { type: "boolean", required: false, defaultValue: false, input: false },

@@ -1,5 +1,6 @@
 const messages: Record<string, string> = {
   INVALID_EMAIL_OR_PASSWORD: "E-Mail oder Passwort stimmt nicht.",
+  INVALID_PASSWORD: "Das Passwort stimmt nicht.",
   INVALID_EMAIL: "Diese E-Mail-Adresse ist ungültig.",
   PASSWORD_TOO_SHORT: "Das Passwort braucht mindestens 8 Zeichen.",
   PASSWORD_TOO_LONG: "Das Passwort ist zu lang.",

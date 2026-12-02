@@ -23,7 +23,10 @@ const SECTIONS: LegalSection[] = [
         Ein Konto legst du auf <Link href="/login">fnnzhrn.ch</Link> an. fnnzhrn ist für einen Freundeskreis gedacht; neue Konten werden deshalb von Hand
         freigeschaltet. Dein Passwort setzt du auf der Anmeldeseite unter «Passwort vergessen» zurück.
       </>,
-      <>Um dein Konto mit allen Daten zu löschen, schreib an {mail}.</>,
+      <>
+        Dein Konto mit allen Daten löschst du selbst: in der App unter Konto → «Konto löschen …», auf der Website im
+        Kontomenü oben rechts. Du bestätigst es mit deinem Passwort. Ohne Passwort schreib an {mail}.
+      </>,
     ],
   },
   {

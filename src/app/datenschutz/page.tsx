@@ -64,8 +64,9 @@ const SECTIONS: LegalSection[] = [
     heading: "Deine Rechte",
     paragraphs: [
       <>
-        Du kannst jederzeit Auskunft über deine Daten verlangen, sie berichtigen lassen oder dein Konto mit allen Daten löschen lassen. Schreib dafür an{" "}
-        {mail}.
+        Du kannst jederzeit Auskunft über deine Daten verlangen oder sie berichtigen lassen. Schreib dafür an {mail}. Dein
+        Konto mit allen Daten löschst du selbst, in der App unter Konto oder auf der Website im Kontomenü; die Daten sind
+        dann aus der Datenbank entfernt und verschwinden mit der Zeit auch aus den Sicherungskopien.
       </>,
     ],
   },
