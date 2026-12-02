@@ -1,5 +1,5 @@
 import { type Budget, type Category, type MonthExpense, planMonth } from "../budget";
-import type { BankTransaction } from "./enable-banking";
+import type { BankTransaction } from "./types";
 
 /** Ids of expenses that came from the bank start with this, so a sync can tell them from those typed in. */
 export const BANK_PREFIX = "bank:";

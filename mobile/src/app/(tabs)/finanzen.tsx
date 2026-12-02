@@ -12,18 +12,21 @@ import {
   summarizeMonth,
   withSnapshots,
 } from "@core/budget";
+import { withBankFrom } from "@core/bank/import";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from "react-native";
+import { ActivityIndicator, Alert, AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from "react-native";
 
+import { type BankLine, Heute } from "@/components/Heute";
 import { Button, Card, DiscreetToggle, Segmented } from "@/components/ui";
-import { ApiError, getJson, putJson } from "@/lib/api";
+import { ApiError, getJson, postJson, putJson } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { useDiscreet } from "@/lib/discreet";
 import { formatMoney } from "@/lib/format";
 import { useColors, type Palette } from "@/lib/theme";
 import { useAndroidTop } from "@/lib/insets";
+import { updateTagesbudgetWidget } from "@/lib/tagesbudget-widget";
 
-type View_ = "overview" | "month";
+type View_ = "heute" | "overview" | "month";
 type Period = "month" | "year";
 type SaveState = "saved" | "saving" | "error";
 
@@ -38,10 +41,15 @@ const monthLabel = (key: string) => `${MONTH_NAMES[Number(key.slice(5)) - 1]} ${
 const percent = (v: number) => `${(v * 100).toFixed(1)}%`;
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
+// Banks count how often an app reads; coming back to the app syncs at most this often.
+const SYNC_EVERY = 60_000;
+const time = (iso: string) => new Date(iso).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" });
+
 /**
  * Finanzen: the plan (income, fixed costs, flexible spending, investing) per month or year, and the
  * months, where what was spent is entered. The same budget as on fnnzhrn.ch/budget, with the same
- * calculations (src/lib/budget.ts). The plan itself is edited on the website.
+ * calculations (src/lib/budget.ts). The plan itself is edited on the website. The owner (the account
+ * marked `owner` on the server) also gets «Heute», the Tagesbudget with Revolut, and the home-screen widget.
  */
 export default function Finanzen() {
   const colors = useColors();
@@ -49,7 +57,13 @@ export default function Finanzen() {
   const [budget, setBudget] = useState<Budget | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [view, setView] = useState<View_>("month");
+  const { data: session } = authClient.useSession();
+  const owner = (session?.user as { owner?: boolean } | undefined)?.owner === true;
+  const [chosen, setView] = useState<View_ | null>(null);
+  const view: View_ = chosen ?? (owner ? "heute" : "month");
+  const [bank, setBank] = useState<BankLine | null>(null);
+  const budgetRef = useRef<Budget | null>(null);
+  const lastSync = useRef(0);
   const [period, setPeriod] = useState<Period>("month");
   const [save, setSave] = useState<SaveState>("saved");
   const latest = useRef<Budget | null>(null);
@@ -72,6 +86,43 @@ export default function Finanzen() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    budgetRef.current = budget;
+    if (budget) updateTagesbudgetWidget(budget, owner);
+  }, [budget, owner]);
+
+  /** Brings Revolut's card payments into the budget (owner only; the server refuses everyone else). */
+  const sync = useCallback(async () => {
+    const sent = budgetRef.current;
+    if (!sent) return;
+    lastSync.current = Date.now();
+    setBank((b) => ({ text: b?.text ?? "Revolut", busy: true }));
+    try {
+      const res = await postJson<{ data: Budget }>("/api/bank/sync", { data: sent });
+      // What was typed while the sync ran stays; the sync only brings the bank's payments.
+      const merged = withSnapshots(withBankFrom(budgetRef.current ?? sent, res.data), new Date());
+      setBudget(merged);
+      upload(merged);
+      const status = await getJson<{ syncedAt?: string }>("/api/bank").catch(() => ({}) as { syncedAt?: string });
+      setBank({ text: status.syncedAt ? `Revolut · abgeglichen ${time(status.syncedAt)}` : "Revolut" });
+    } catch (e) {
+      setBank({ text: (e as Error).message, error: true });
+    }
+    // upload is a plain function; it only reads refs and setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The owner's payments come in when Finanzen opens and whenever the app comes back to the front.
+  const ready = !!budget;
+  useEffect(() => {
+    if (!owner || !ready) return;
+    sync();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active" && Date.now() - lastSync.current > SYNC_EVERY) sync();
+    });
+    return () => sub.remove();
+  }, [owner, ready, sync]);
 
   async function upload(next: Budget) {
     latest.current = next;
@@ -97,6 +148,7 @@ export default function Finanzen() {
   async function refresh() {
     setRefreshing(true);
     await load();
+    if (owner) await sync();
     setRefreshing(false);
   }
 
@@ -116,6 +168,7 @@ export default function Finanzen() {
       </View>
       <Segmented
         options={[
+          ...(owner ? [{ value: "heute" as const, label: "Heute" }] : []),
           { value: "month", label: "Monat" },
           { value: "overview", label: "Plan" },
         ]}
@@ -131,6 +184,8 @@ export default function Finanzen() {
 
       {!budget ? (
         !error && <ActivityIndicator style={styles.loading} color={colors.muted} />
+      ) : view === "heute" && owner ? (
+        <Heute budget={budget} colors={colors} bank={bank} onChange={change} onSync={sync} />
       ) : view === "month" ? (
         <MonthView
           budget={budget}

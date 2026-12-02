@@ -1,6 +1,7 @@
 import "server-only";
 import { createSign } from "node:crypto";
 import { cleanEnv } from "../env";
+import type { BankTransaction } from "./types";
 
 /**
  * A small client for Enable Banking's account-information API (https://enablebanking.com/docs/api/reference/).
@@ -128,21 +129,7 @@ export async function deleteSession(creds: AppCredentials, sessionId: string): P
   await call(creds, "DELETE", `/sessions/${encodeURIComponent(sessionId)}`);
 }
 
-/** A transaction as Enable Banking returns it; only the fields the import reads. */
-export interface BankTransaction {
-  entry_reference?: string | null;
-  transaction_id?: string | null;
-  transaction_amount: { amount: string; currency: string };
-  credit_debit_indicator?: "CRDT" | "DBIT";
-  status?: string;
-  booking_date?: string | null;
-  value_date?: string | null;
-  transaction_date?: string | null;
-  creditor?: { name?: string | null } | null;
-  debtor?: { name?: string | null } | null;
-  remittance_information?: string[] | null;
-  bank_transaction_code?: { code?: string | null } | null;
-}
+export type { BankTransaction } from "./types";
 
 /** Every transaction of `accountUid` since `from` ("YYYY-MM-DD"), following the continuation keys. */
 export async function listTransactions(creds: AppCredentials, accountUid: string, from: string, psu?: Psu): Promise<BankTransaction[]> {
