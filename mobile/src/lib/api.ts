@@ -21,6 +21,11 @@ export function putJson<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, { method: "PUT", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
 }
 
+/** POSTs `body` as JSON, e.g. `{ data: budget }` to `/api/bank/sync`. */
+export function postJson<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
+}
+
 async function request<T>(path: string, init: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<T> {
   const cookie = await authClient.getCookie();
   let res: Response;

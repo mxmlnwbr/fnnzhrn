@@ -6,9 +6,13 @@ The fnnzhrn tools as a native app, built with [Expo](https://expo.dev) (React Na
 | --- | --- |
 | Sign-in | Email and password. Sign-up and password reset open fnnzhrn.ch |
 | Depot | Net worth, today's change, total return, cash and the positions, per depot or all added up. Read-only; pull to refresh |
-| Finanzen | **Monat**: frei verfügbar, Einkommen, Fixkosten, Investieren und Ausgaben gegen das Budget; Ausgaben erfassen (Name, Betrag, Kategorie) und mit langem Drücken löschen; die Fixkosten aus dem Plan. **Plan**: pro Monat oder Jahr, wohin das Einkommen geht, und alle Einträge. Changes save right away to `/api/budget`; the plan itself is edited on the website |
+| Finanzen | **Heute** (only for the owner, see below): the Tagesbudget as on the website, with + and −, earlier cycles and the cycle's start day; Revolut syncs when Finanzen opens, on pull to refresh and when the app comes back to the front. **Monat**: frei verfügbar, Einkommen, Fixkosten, Investieren und Ausgaben gegen das Budget; Ausgaben erfassen (Name, Betrag, Kategorie) und mit langem Drücken löschen; die Fixkosten aus dem Plan. **Plan**: pro Monat oder Jahr, wohin das Einkommen geht, und alle Einträge. Changes save right away to `/api/budget`; the plan itself is edited on the website |
 | Cockpit | Märkte (Heute bis 1 Jahr, mit Verlauf), Marktstimmung (Fear & Greed, VIX, Put/Call), Tagesgewinner und -verlierer pro Markt, Makro (Rohstoffe, Krypto, Währungen), News zu den eigenen Aktien und die nächsten Quartalszahlen. Eigene Titel sind hervorgehoben. Same `/api/cockpit/*` routes as the web Cockpit; the lists in `src/lib/cockpit.ts` mirror `src/app/cockpit/cockpit.html` |
 | Konto | Who is signed in, a link to the website, sign out |
+
+**Tagesbudget widget** (iOS): the small size shows what can still be spent today; the medium size also shows today and the next two days as they'd be if nothing more is spent, each with a bar above the line (left over) or below it (overspent). The app sends it the owner's figures whenever the budget changes (`src/lib/tagesbudget-widget.ts`), as a timeline for the next seven days, so the next day's share comes in at midnight even while the app stays closed; new payments show up once the app has synced again. Everyone else's widget, and a signed-out one, shows a dash. It's built with `expo-widgets` (`src/widgets/Tagesbudget.tsx`, configured in `app.json`), which adds a widget extension sharing an App Group with the app, so it's left out of builds signed with a free personal team (`FNNZHRN_PERSONAL_TEAM=1`). After changing the widget's options in `app.json`, run `npx expo prebuild` again.
+
+Who's the owner comes from the session (`owner` on the account, set in the database); the bank routes check it again on the server.
 
 Editing the Finanzen plan, the Cockpit's other tiles (radar, value, Buffett, takeovers, watchlist) and the assistant are still website-only.
 
