@@ -31,7 +31,7 @@ export default async function ResetPassword({ searchParams }: PageProps<"/login/
         </div>
       </main>
       <footer>
-        © fnnzhrn · Keine Anlageberatung · <WeberStudioCredit />
+        © fnnzhrn · Keine Anlageberatung · <a href="/support">Support</a> · <a href="/datenschutz">Datenschutz</a> · <WeberStudioCredit />
       </footer>
     </div>
   );
