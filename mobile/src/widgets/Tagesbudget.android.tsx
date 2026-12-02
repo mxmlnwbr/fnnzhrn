@@ -1,5 +1,5 @@
 import { Box, Column, Row, Text } from "@expo/ui/jetpack-compose";
-import { background, cornerRadius, fillMaxSize, fillMaxWidth, height, paddingAll, size } from "@expo/ui/jetpack-compose/modifiers";
+import { background, cornerRadius, fillMaxSize, fillMaxWidth, height, paddingAll, size, width } from "@expo/ui/jetpack-compose/modifiers";
 import { createWidget, type WidgetEnvironment } from "expo-widgets";
 
 import type { TagesbudgetProps } from "./Tagesbudget.types";
@@ -21,8 +21,9 @@ const Tagesbudget = (props: TagesbudgetProps, environment: WidgetEnvironment) =>
   const fg = dark ? "#f2f4f3" : "#141716";
   const muted = dark ? "#9aa29e" : "#5d6661";
   const bar = 26;
-  // Columns of equal width without weight(): a third, then half of what's left, then the rest.
-  const share = [1 / 3, 1 / 2, 1];
+  // Glance ignores fillMaxWidth's fraction and expo-widgets has no weight(), so the three columns get a fixed
+  // width that fits the widget's 250dp minimum.
+  const column = 82;
 
   return (
     <Column
@@ -43,9 +44,9 @@ const Tagesbudget = (props: TagesbudgetProps, environment: WidgetEnvironment) =>
         </Text>
       )}
       {props.days.length > 0 && (
-        <Row modifiers={[fillMaxWidth()]}>
-          {props.days.map((day, i) => (
-            <Column key={day.label} horizontalAlignment="center" modifiers={[fillMaxWidth(share[i])]}>
+        <Row horizontalArrangement="center" modifiers={[fillMaxWidth()]}>
+          {props.days.map((day) => (
+            <Column key={day.label} horizontalAlignment="center" modifiers={[width(column)]}>
               <Box contentAlignment="bottomCenter" modifiers={[fillMaxWidth(), height(bar)]}>
                 {day.up > 0 && <Box modifiers={[size(20, day.up), background(green), cornerRadius(3)]} />}
               </Box>
@@ -56,7 +57,7 @@ const Tagesbudget = (props: TagesbudgetProps, environment: WidgetEnvironment) =>
               <Text color={muted} style={{ fontSize: 13, fontWeight: "500" }}>
                 {day.label}
               </Text>
-              <Text color={day.negative ? red : fg} maxLines={1} style={{ fontSize: 16, fontWeight: "600" }}>
+              <Text color={day.negative ? red : fg} maxLines={1} style={{ fontSize: 14, fontWeight: "600" }}>
                 {day.amount}
               </Text>
             </Column>
