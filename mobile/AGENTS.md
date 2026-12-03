@@ -44,5 +44,6 @@ Docs: https://docs.expo.dev/eas/index.md
 
 When asked to release, publish or "submit" the app, follow the steps in README.md → Publishing: raise
 `expo.version` in app.json (check the live version first: `curl -s "https://itunes.apple.com/lookup?id=6839550823&country=ch"`),
-write `store/whats-new/<version>.txt`, build with `--auto-submit`, then submit for review with
+write `store/whats-new/<version>.txt`, build locally with `--local` and upload with `xcrun altool` (no EAS cloud
+builds or EAS Submit: the free queue takes too long), then submit for review with
 `infisical run --env=prod --path=/app-store -- node scripts/submit-review.mjs`. Don't stop after the upload.

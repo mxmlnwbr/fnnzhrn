@@ -61,10 +61,13 @@ Then for each release:
 1. **Raise the version** in `app.json` (`expo.version`, e.g. 1.0.2). Apple accepts only one release per
    version; the build number counts up by itself (`autoIncrement`, kept on EAS).
 2. **Write what's new** in `store/whats-new/<version>.txt` (German, one or two sentences, max. 4000 characters).
-3. **Build and upload:**
+3. **Build and upload, on this Mac:** the EAS cloud queue (free plan) often waits an hour or more, so
+   builds run locally (`--local`, still with the credentials and build number from EAS). Needs Xcode,
+   fastlane (`brew install fastlane`) and `LANG=en_US.UTF-8`, which CocoaPods needs.
 
    ```bash
-   npx eas-cli@latest build --platform ios --profile production --auto-submit --non-interactive
+   npx eas-cli@latest build --platform ios --profile production --local --output /tmp/fnnzhrn.ipa
+   infisical run --env=prod --path=/app-store -- sh -c 'K=$(mktemp); chmod 600 "$K"; printf "%s\n" "$ASC_PRIVATE_KEY" > "$K"; xcrun altool --upload-app -f /tmp/fnnzhrn.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --p8-file-path "$K"; rm -f "$K"'
    ```
 
 4. **Submit for review:** EAS stops at the upload. The script creates the version in App Store Connect,
@@ -81,10 +84,12 @@ Then for each release:
    `.p8` file). The folder keeps it out of the sync to Vercel. The review details (demo account, notes) carry
    over from the previous version; see `store/app-store.md`.
 
-5. **Android test build** for people outside the Play Store: an APK that installs from a link.
+5. **Android test build** for people outside the Play Store: an APK, built locally as well and handed
+   over as a file. Java comes from Android Studio.
 
    ```bash
-   npx eas-cli@latest build --platform android --profile preview
+   JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ANDROID_HOME="$HOME/Library/Android/sdk" \
+     npx eas-cli@latest build --platform android --profile preview --local --output ~/Downloads/fnnzhrn-<version>.apk
    ```
 
 The app is meant for the members only, so either keep it on TestFlight or apply for [unlisted distribution](https://developer.apple.com/support/unlisted-app-distribution/). For review, Apple needs a demo account that is marked `authorized`.
