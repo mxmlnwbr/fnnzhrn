@@ -58,11 +58,35 @@ Builds and uploads run on [EAS](https://docs.expo.dev/eas/) (`eas.json`). One-ti
 
 Then for each release:
 
-```bash
-npx eas-cli@latest build --platform ios --profile production
-npx eas-cli@latest submit --platform ios
-```
+1. **Raise the version** in `app.json` (`expo.version`, e.g. 1.0.2). Apple accepts only one release per
+   version; the build number counts up by itself (`autoIncrement`, kept on EAS).
+2. **Write what's new** in `store/whats-new/<version>.txt` (German, one or two sentences, max. 4000 characters).
+3. **Build and upload:**
 
-The build lands in App Store Connect; from there it goes to TestFlight testers or to review. The app is meant for the members only, so either keep it on TestFlight or apply for [unlisted distribution](https://developer.apple.com/support/unlisted-app-distribution/). For review, Apple needs a demo account that is marked `authorized`.
+   ```bash
+   npx eas-cli@latest build --platform ios --profile production --auto-submit --non-interactive
+   ```
+
+4. **Submit for review:** EAS stops at the upload. The script creates the version in App Store Connect,
+   waits until Apple has processed the build, picks it, sets "What's new" and submits it for review. After
+   approval it goes live by itself.
+
+   ```bash
+   infisical run --env=prod --path=/app-store -- node scripts/submit-review.mjs
+   ```
+
+   `--dry-run` shows what it would do. It needs an App Store Connect team key (Users and Access →
+   Integrations → App Store Connect API, role **App Manager**) in Infisical, project fnnzhrn, environment
+   `prod`, folder `/app-store`: `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_PRIVATE_KEY` (the contents of the
+   `.p8` file). The folder keeps it out of the sync to Vercel. The review details (demo account, notes) carry
+   over from the previous version; see `store/app-store.md`.
+
+5. **Android test build** for people outside the Play Store: an APK that installs from a link.
+
+   ```bash
+   npx eas-cli@latest build --platform android --profile preview
+   ```
+
+The app is meant for the members only, so either keep it on TestFlight or apply for [unlisted distribution](https://developer.apple.com/support/unlisted-app-distribution/). For review, Apple needs a demo account that is marked `authorized`.
 
 The bundle id and Android package are `ch.fnnzhrn.app`.

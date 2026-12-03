@@ -1,0 +1,1 @@
+Depot per CSV importieren: Unter Depot → Import liest die App die Transaktionsexporte von Swissquote und Yuh ein, wie auf fnnzhrn.ch.
