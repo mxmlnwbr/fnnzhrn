@@ -1,3 +1,4 @@
+import { applyImport, type SwissquoteImport } from "@core/swissquote";
 import { EMPTY_STORE, normalizeStore } from "@core/sync";
 import type { DepotStore, PortfolioData, Transaction } from "@core/types";
 
@@ -30,6 +31,14 @@ export function addTransaction(depotId: string, transaction: Transaction) {
 
 export function removeTransaction(depotId: string, transactionId: string) {
   return changeDepot(depotId, (data) => ({ ...data, transactions: data.transactions.filter((t) => t.id !== transactionId) }));
+}
+
+/**
+ * Puts a bank export into a depot. It replaces the depot's last import, and with `replaceAll` also the
+ * transactions and accounts entered by hand, the same as the import on fnnzhrn.ch.
+ */
+export function importIntoDepot(depotId: string, parsed: Pick<SwissquoteImport, "transactions" | "cash">, replaceAll: boolean) {
+  return changeDepot(depotId, (data) => applyImport(replaceAll ? { ...data, transactions: [], cash: [] } : data, parsed));
 }
 
 export const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;

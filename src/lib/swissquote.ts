@@ -94,13 +94,27 @@ export interface SwissquoteImport {
   warnings?: string[];
 }
 
+/** Windows-1252's characters for the bytes 0x80–0x9F; the rest match Latin-1. */
+const CP1252 = "€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008DŽ\u008F\u0090‘’“”•–—˜™š›œ\u009DžŸ";
+
+/**
+ * Decodes Windows-1252 by hand: the app's JavaScript engine (Hermes) only decodes UTF-8, and
+ * doesn't throw on bytes that aren't, so it marks them with U+FFFD instead.
+ */
+function decodeWindows1252(bytes: Uint8Array): string {
+  let text = "";
+  for (const b of bytes) text += b >= 0x80 && b < 0xa0 ? CP1252[b - 0x80] : String.fromCharCode(b);
+  return text;
+}
+
 /** Bank exports are often Windows-1252 rather than UTF-8. */
 export function decodeText(buffer: ArrayBuffer): string {
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+    if (text.includes("�")) text = decodeWindows1252(new Uint8Array(buffer));
   } catch {
-    text = new TextDecoder("windows-1252").decode(buffer);
+    text = decodeWindows1252(new Uint8Array(buffer));
   }
   return text.replace(/^﻿/, "");
 }
