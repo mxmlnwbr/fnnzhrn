@@ -20,23 +20,13 @@ import { setDiscreet, useDiscreet } from "@/lib/discreet";
 import { buildHistory, incomeOverview, summarize } from "@/lib/portfolio";
 import { parseImport, savePortfolio, useActiveDepot, useDepots, useSyncState } from "@/lib/storage";
 import { ALL_DEPOTS_ID, depotIdOf } from "@/lib/sync";
-import {
-  decodeText,
-  isImported,
-  applyImport,
-  isImportedCash,
-  removeImported,
-  isSwissquoteCsv,
-  parseSwissquoteCsv,
-  swissquoteListings,
-  tickerCandidates,
-} from "@/lib/swissquote";
-import { isYuhCsv, parseYuhCsv, yuhListings } from "@/lib/yuh";
+import { bankCsv, importedSecurities } from "@/lib/depot-import";
+import { decodeText, isImported, applyImport, isImportedCash, removeImported, type Listing } from "@/lib/swissquote";
 import type { CashAccount, Depot, Transaction } from "@/lib/types";
 import { useMarketData } from "@/lib/useMarketData";
 
 /** Verified Yahoo tickers for imported securities; the import falls back to its own guess without them. */
-async function resolveTickers(listings: ReturnType<typeof swissquoteListings>): Promise<Record<string, string> | null> {
+async function resolveTickers(listings: Listing[]): Promise<Record<string, string> | null> {
   try {
     const res = await fetch("/api/resolve", {
       method: "POST",
@@ -159,11 +149,7 @@ function Dashboard({ depot }: { depot: Depot }) {
       const text = decodeText(await file.arrayBuffer());
       let data;
       let result: ImportResult;
-      const bank = isSwissquoteCsv(text)
-        ? { name: "Swissquote" as const, listings: swissquoteListings, parse: parseSwissquoteCsv }
-        : isYuhCsv(text)
-          ? { name: "Yuh" as const, listings: yuhListings, parse: parseYuhCsv }
-          : null;
+      const bank = bankCsv(text);
       if (bank) {
         const listings = bank.listings(text);
         const tickers = await resolveTickers(listings);
@@ -207,10 +193,7 @@ function Dashboard({ depot }: { depot: Depot }) {
           skipped: Object.values(parsed.skipped).reduce((a, b) => a + b, 0),
           unknown: parsed.unknown,
           warnings: parsed.warnings,
-          securities: listings.map((l) => {
-            const key = l.isin || l.symbol;
-            return { ...l, ticker: tickers?.[key] ?? tickerCandidates(l)[0], verified: Boolean(tickers?.[key]) };
-          }),
+          securities: importedSecurities(listings, tickers),
           resolveFailed: tickers === null,
         };
       } else {

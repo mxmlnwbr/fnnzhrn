@@ -10,6 +10,7 @@ import { Card, DiscreetToggle } from "@/components/ui";
 import { ApiError, getJson } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { loadStore as fetchStore, removeTransaction, swissDate } from "@/lib/depot";
+import { importCsv } from "@/lib/depot-import";
 import { useDiscreet } from "@/lib/discreet";
 import { formatMoney, formatPercent, formatQuantity, formatSignedMoney } from "@/lib/format";
 import { signColor, useColors, type Palette } from "@/lib/theme";
@@ -23,7 +24,8 @@ const TYPE_LABEL: Record<Transaction["type"], string> = { buy: "Kauf", sell: "Ve
 /**
  * The Depot: the same depots as on fnnzhrn.ch, with today's prices. Totals and holdings come from the
  * web app's own calculation (src/lib/portfolio.ts). New transactions are entered in /transaktion; the
- * latest ones are listed here and deleted with a long press.
+ * latest ones are listed here and deleted with a long press. A Swissquote or Yuh export is imported
+ * with the same code as on the website (src/lib/depot-import.ts).
  */
 export default function DepotScreen() {
   const colors = useColors();
@@ -35,6 +37,7 @@ export default function DepotScreen() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [reload, setReload] = useState(0);
+  const [importing, setImporting] = useState(false);
 
   const fail = useCallback((e: unknown) => {
     setError((e as Error).message);
@@ -105,6 +108,19 @@ export default function DepotScreen() {
     ]);
   }
 
+  async function startImport() {
+    if (!depot || importing) return;
+    if (depot.id === ALL_DEPOTS_ID) {
+      Alert.alert("Depot wählen", "Wähle oben das Depot, in das die Datei kommt.");
+      return;
+    }
+    const next = await importCsv(depot, setImporting);
+    if (next) {
+      setStore(next);
+      setError(null);
+    }
+  }
+
   const base = depot?.data.settings.baseCurrency ?? "CHF";
   const recent = depot
     ? [...depot.data.transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, RECENT)
@@ -123,6 +139,19 @@ export default function DepotScreen() {
         {store && (
           <View style={styles.actions}>
             <DiscreetToggle />
+            <Pressable
+              onPress={startImport}
+              disabled={importing}
+              accessibilityRole="button"
+              accessibilityLabel="CSV von Swissquote oder Yuh importieren"
+              hitSlop={8}
+              style={({ pressed }) => [styles.pill, { borderColor: colors.line, opacity: pressed || importing ? 0.6 : 1 }]}>
+              {importing ? (
+                <ActivityIndicator size="small" color={colors.muted} />
+              ) : (
+                <Text style={[styles.pillText, { color: colors.fg }]}>Import</Text>
+              )}
+            </Pressable>
             <Pressable
               onPress={() => router.push({ pathname: "/transaktion", params: { depot: depot?.id ?? active } })}
               accessibilityRole="button"
@@ -201,7 +230,7 @@ export default function DepotScreen() {
 
           <Text style={[styles.section, { color: colors.fg }]}>Positionen</Text>
           {summary.holdings.length === 0 ? (
-            <Text style={{ color: colors.muted, fontSize: 15 }}>Noch keine Positionen. Tippe oben auf +, um einen Kauf zu erfassen.</Text>
+            <Text style={{ color: colors.muted, fontSize: 15 }}>Noch keine Positionen. Tippe oben auf +, um einen Kauf zu erfassen, oder auf Import für eine CSV von Swissquote oder Yuh.</Text>
           ) : (
             <Card style={styles.list}>
               {summary.holdings.map((h, i) => (
@@ -337,6 +366,8 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", alignItems: "center", gap: 10 },
   title: { fontSize: 34, fontWeight: "700", letterSpacing: -0.5 },
   add: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  pill: { height: 36, minWidth: 72, borderRadius: 18, borderWidth: 1, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
+  pillText: { fontSize: 15, fontWeight: "500" },
   addText: { fontSize: 26, lineHeight: 30, fontWeight: "500" },
   tx: { paddingVertical: 11, gap: 3 },
   txName: { flex: 1, fontSize: 16, fontWeight: "500" },
