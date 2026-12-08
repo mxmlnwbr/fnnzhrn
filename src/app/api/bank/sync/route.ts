@@ -67,7 +67,8 @@ export async function POST(request: Request) {
   const quotes = await getQuotes(foreign.map((c) => fxSymbol(c, budget.currency))).catch(() => ({}) as Awaited<ReturnType<typeof getQuotes>>);
   const rates = Object.fromEntries(foreign.flatMap((c) => (quotes[fxSymbol(c, budget.currency)]?.price ? [[c, quotes[fxSymbol(c, budget.currency)].price]] : [])));
 
-  const { byMonth, missingRate, fixedSkipped } = bankExpenses(transactions, { currency: budget.currency, rates, categories: budget.categories, fixed: budget.fixed });
+  const { byMonth, missingRate, fixedSkipped, skippedBills } = bankExpenses(transactions, { currency: budget.currency, rates, categories: budget.categories, fixed: budget.fixed });
+  if (skippedBills.length) console.info(`bank sync: bills left out: ${skippedBills.join("; ")}`);
   const merged = mergeBankExpenses(budget, byMonth, from);
   await saveBudget(id, merged.budget);
   await markSynced(id);

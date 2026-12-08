@@ -18,10 +18,11 @@ const tx = (over: Partial<BankTransaction> & { code: string; amount: string; cur
 const opts = { currency: "CHF", rates: { EUR: 0.94 }, categories: DEFAULT_CATEGORIES };
 
 describe("isFixedCost", () => {
-  it("matches within 1%, at least 1", () => {
-    expect(isFixedCost(1490, [{ amount: 1500 }])).toBe(true);
-    expect(isFixedCost(1480, [{ amount: 1500 }])).toBe(false);
-    expect(isFixedCost(30.9, [{ amount: 30 }])).toBe(true);
+  it("matches within 0.5%, at least 5 cents", () => {
+    expect(isFixedCost(1495, [{ amount: 1500 }])).toBe(true);
+    expect(isFixedCost(1490, [{ amount: 1500 }])).toBe(false);
+    expect(isFixedCost(25.04, [{ amount: 25 }])).toBe(true);
+    expect(isFixedCost(25.25, [{ amount: 25 }])).toBe(false);
     expect(isFixedCost(30, [{ amount: 0 }])).toBe(false);
   });
 });
@@ -44,7 +45,7 @@ describe("bankExpenses", () => {
   });
 
   it("takes bills paid by transfer or direct debit, without those matching a fixed cost", () => {
-    const { byMonth, fixedSkipped } = bankExpenses(
+    const { byMonth, fixedSkipped, skippedBills } = bankExpenses(
       [
         tx({ code: "TRANSFER", amount: "89.90", entry_reference: "s", creditor: { name: "Swisscom (Schweiz) AG" } }),
         tx({ code: "DIRECT_DEBIT", amount: "45.00", entry_reference: "d", creditor: { name: null }, remittance_information: ["eBill Gemeinde"] }),
@@ -52,11 +53,12 @@ describe("bankExpenses", () => {
         tx({ code: "TRANSFER", amount: "1200.00", entry_reference: "ins", creditor: { name: "Mobiliar" } }),
         tx({ code: "CARD_PAYMENT", amount: "1500.00", entry_reference: "card" }),
       ],
-      { ...opts, fixed: [{ amount: 1505 }, { amount: 1200 }] },
+      { ...opts, fixed: [{ amount: 1502 }, { amount: 1200 }] },
     );
     expect(byMonth.get("2026-11")?.map((e) => e.id)).toEqual(["bank:s", "bank:d", "bank:card"]);
     expect(byMonth.get("2026-11")?.[1].name).toBe("eBill Gemeinde");
     expect(fixedSkipped).toBe(2);
+    expect(skippedBills).toEqual(["2026-11-30 TRANSFER 1500.00 CHF: fixed cost", "2026-11-30 TRANSFER 1200.00 CHF: fixed cost"]);
   });
 
   it("leaves out top-ups, exchanges, transfers to oneself, incoming transfers, rejected and zero amounts", () => {
