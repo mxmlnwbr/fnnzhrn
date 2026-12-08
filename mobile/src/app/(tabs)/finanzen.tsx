@@ -92,7 +92,7 @@ export default function Finanzen() {
     if (budget) updateTagesbudgetWidget(budget, owner);
   }, [budget, owner]);
 
-  /** Brings Revolut's card payments into the budget (owner only; the server refuses everyone else). */
+  /** Brings Revolut's card payments and bills into the budget (owner only; the server refuses everyone else). */
   const sync = useCallback(async () => {
     const sent = budgetRef.current;
     if (!sent) return;
