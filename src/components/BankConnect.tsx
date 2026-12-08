@@ -172,7 +172,7 @@ export function BankConnect({ bank }: { bank: BankSync }) {
   return (
     <Card
       title="Revolut"
-      hint="Kartenzahlungen, Bargeldbezüge und Rechnungen (Überweisungen, Lastschriften) kommen als Ausgaben in ihren Monat, Rückerstattungen werden abgezogen. Noch nicht verbuchte Zahlungen sind als «ausstehend» markiert und werden beim nächsten Abgleich aktualisiert. Aufladungen, Umtausch und Überweisungen an dich selbst bleiben weg. Eine Rechnung, deren Betrag einem Fixkosten-Posten entspricht (z. B. die Miete), bleibt ebenfalls weg, damit sie nicht doppelt zählt. Fremdwährungen werden zum heutigen Kurs umgerechnet. Was du entfernst, kommt beim nächsten Abgleich nicht wieder."
+      hint="Kartenzahlungen, Bargeldbezüge und Rechnungen (Überweisungen, Lastschriften) kommen als Ausgaben in ihren Monat, Rückerstattungen werden abgezogen. Noch nicht verbuchte Zahlungen sind als «ausstehend» markiert und werden beim nächsten Abgleich aktualisiert. Aufladungen, Umtausch und Überweisungen an dich selbst bleiben weg. Fremdwährungen werden zum heutigen Kurs umgerechnet. Was du entfernst, kommt beim nächsten Abgleich nicht wieder."
       action={
         <button className={primaryButtonClass} disabled={busy} onClick={sync}>
           {busy ? "Abgleichen …" : "Abgleichen"}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CATEGORIES, EMPTY_BUDGET, type MonthExpense, normalizeBudget, planMonth } from "../budget";
 import type { BankTransaction } from "./enable-banking";
-import { bankExpenses, guessCategory, isFixedCost, mergeBankExpenses, removedBankIds, withBankFrom } from "./import";
+import { bankExpenses, guessCategory, mergeBankExpenses, removedBankIds, withBankFrom } from "./import";
 
 const tx = (over: Partial<BankTransaction> & { code: string; amount: string; currency?: string }): BankTransaction => ({
   entry_reference: over.entry_reference ?? `ref-${Math.random()}`,
@@ -16,15 +16,6 @@ const tx = (over: Partial<BankTransaction> & { code: string; amount: string; cur
 });
 
 const opts = { currency: "CHF", rates: { EUR: 0.94 }, categories: DEFAULT_CATEGORIES };
-
-describe("isFixedCost", () => {
-  it("matches within 1%, at least 1", () => {
-    expect(isFixedCost(1490, [{ amount: 1500 }])).toBe(true);
-    expect(isFixedCost(1480, [{ amount: 1500 }])).toBe(false);
-    expect(isFixedCost(30.9, [{ amount: 30 }])).toBe(true);
-    expect(isFixedCost(30, [{ amount: 0 }])).toBe(false);
-  });
-});
 
 describe("bankExpenses", () => {
   it("takes booked card payments and ATM withdrawals, less refunds", () => {
@@ -43,8 +34,8 @@ describe("bankExpenses", () => {
     ]);
   });
 
-  it("takes bills paid by transfer or direct debit, without those matching a fixed cost", () => {
-    const { byMonth, fixedSkipped } = bankExpenses(
+  it("takes bills paid by transfer or direct debit", () => {
+    const { byMonth } = bankExpenses(
       [
         tx({ code: "TRANSFER", amount: "89.90", entry_reference: "s", creditor: { name: "Swisscom (Schweiz) AG" } }),
         tx({ code: "DIRECT_DEBIT", amount: "45.00", entry_reference: "d", creditor: { name: null }, remittance_information: ["eBill Gemeinde"] }),
@@ -52,15 +43,14 @@ describe("bankExpenses", () => {
         tx({ code: "TRANSFER", amount: "1200.00", entry_reference: "ins", creditor: { name: "Mobiliar" } }),
         tx({ code: "CARD_PAYMENT", amount: "1500.00", entry_reference: "card" }),
       ],
-      { ...opts, fixed: [{ amount: 1505 }, { amount: 1200 }] },
+      opts,
     );
-    expect(byMonth.get("2026-11")?.map((e) => e.id)).toEqual(["bank:s", "bank:d", "bank:card"]);
+    expect(byMonth.get("2026-11")?.map((e) => e.id)).toEqual(["bank:s", "bank:d", "bank:rent", "bank:ins", "bank:card"]);
     expect(byMonth.get("2026-11")?.[1].name).toBe("eBill Gemeinde");
-    expect(fixedSkipped).toBe(2);
   });
 
   it("leaves out top-ups, exchanges, transfers to oneself, incoming transfers, rejected and zero amounts", () => {
-    const { byMonth } = bankExpenses(
+    const { byMonth, skippedBills } = bankExpenses(
       [
         tx({ code: "TOPUP", amount: "200", credit_debit_indicator: "CRDT" }),
         tx({ code: "EXCHANGE", amount: "50" }),
@@ -72,6 +62,7 @@ describe("bankExpenses", () => {
       opts,
     );
     expect(byMonth.size).toBe(0);
+    expect(skippedBills).toEqual(["2026-11-30 TRANSFER 1500 CHF: to own name"]);
   });
 
   it("marks pending payments", () => {
