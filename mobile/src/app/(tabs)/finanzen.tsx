@@ -13,6 +13,7 @@ import {
   withSnapshots,
 } from "@core/budget";
 import { withBankFrom } from "@core/bank/import";
+import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from "react-native";
 
@@ -61,6 +62,14 @@ export default function Finanzen() {
   const owner = (session?.user as { owner?: boolean } | undefined)?.owner === true;
   const [chosen, setView] = useState<View_ | null>(null);
   const view: View_ = chosen ?? (owner ? "heute" : "month");
+  // A view asked for by a link, e.g. fnnzhrn://finanzen?view=heute from the home-screen widget. Cleared once
+  // shown, so the next tap on the widget opens it again after switching away.
+  const { view: linked } = useLocalSearchParams<{ view?: string }>();
+  useEffect(() => {
+    if (linked !== "heute" && linked !== "month" && linked !== "overview") return;
+    setView(linked);
+    router.setParams({ view: undefined });
+  }, [linked]);
   const [bank, setBank] = useState<BankLine | null>(null);
   const budgetRef = useRef<Budget | null>(null);
   const lastSync = useRef(0);
