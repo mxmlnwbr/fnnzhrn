@@ -63,10 +63,14 @@ Then for each release:
 2. **Write what's new** in `store/whats-new/<version>.txt` (German, one or two sentences, max. 4000 characters).
 3. **Build and upload, on this Mac:** the EAS cloud queue (free plan) often waits an hour or more, so
    builds run locally (`--local`, still with the credentials and build number from EAS). Needs Xcode,
-   fastlane (`brew install fastlane`) and `LANG=en_US.UTF-8`, which CocoaPods needs.
+   fastlane (`brew install fastlane`) and `LANG=en_US.UTF-8`, which CocoaPods needs. Set
+   `EAS_LOCAL_BUILD_WORKINGDIR` to a folder whose path has no symlink in it, e.g.
+   `~/Library/Caches/eas-fnnzhrn`: EAS's default temp folder (`/var/folders`) and `/tmp` are symlinks to
+   `/private/...`, and then the widget step (expo-widgets' layout registry) can't resolve
+   `src/widgets/*.tsx` and the archive fails.
 
    ```bash
-   npx eas-cli@latest build --platform ios --profile production --local --output /tmp/fnnzhrn.ipa
+   EAS_LOCAL_BUILD_WORKINGDIR=~/Library/Caches/eas-fnnzhrn npx eas-cli@latest build --platform ios --profile production --local --output /tmp/fnnzhrn.ipa
    infisical run --env=prod --path=/app-store -- sh -c 'K=$(mktemp); chmod 600 "$K"; printf "%s\n" "$ASC_PRIVATE_KEY" > "$K"; xcrun altool --upload-app -f /tmp/fnnzhrn.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --p8-file-path "$K"; rm -f "$K"'
    ```
 
@@ -88,7 +92,7 @@ Then for each release:
    over as a file. Java comes from Android Studio.
 
    ```bash
-   JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ANDROID_HOME="$HOME/Library/Android/sdk" \
+   EAS_LOCAL_BUILD_WORKINGDIR=~/Library/Caches/eas-fnnzhrn JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ANDROID_HOME="$HOME/Library/Android/sdk" \
      npx eas-cli@latest build --platform android --profile preview --local --output ~/Downloads/fnnzhrn-<version>.apk
    ```
 
