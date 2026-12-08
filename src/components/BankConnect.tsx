@@ -31,7 +31,7 @@ async function send(method: string, url: string, body?: unknown) {
 const AUTO_EVERY = 3 * 60_000;
 
 /**
- * The owner's Revolut connection: its status, and syncing the card payments into the months. `budget` is sent
+ * The owner's Revolut connection: its status, and syncing the card payments and bills into the months. `budget` is sent
  * along on sync, so unsaved changes aren't lost. With `auto`, it syncs when the page opens, when it comes back
  * to the front and every few minutes while it's open, so a payment shows up soon after it was made. Does
  * nothing unless `enabled` (for everyone but the owner).
@@ -172,7 +172,7 @@ export function BankConnect({ bank }: { bank: BankSync }) {
   return (
     <Card
       title="Revolut"
-      hint="Kartenzahlungen und Bargeldbezüge kommen als Ausgaben in ihren Monat, Rückerstattungen werden abgezogen. Noch nicht verbuchte Zahlungen sind als «ausstehend» markiert und werden beim nächsten Abgleich aktualisiert. Aufladungen, Umtausch und Überweisungen bleiben weg, damit z. B. die Miete nicht doppelt zählt. Fremdwährungen werden zum heutigen Kurs umgerechnet. Was du entfernst, kommt beim nächsten Abgleich nicht wieder."
+      hint="Kartenzahlungen, Bargeldbezüge und Rechnungen (Überweisungen, Lastschriften) kommen als Ausgaben in ihren Monat, Rückerstattungen werden abgezogen. Noch nicht verbuchte Zahlungen sind als «ausstehend» markiert und werden beim nächsten Abgleich aktualisiert. Aufladungen, Umtausch und Überweisungen an dich selbst bleiben weg. Eine Rechnung, deren Betrag einem Fixkosten-Posten entspricht (z. B. die Miete), bleibt ebenfalls weg, damit sie nicht doppelt zählt. Fremdwährungen werden zum heutigen Kurs umgerechnet. Was du entfernst, kommt beim nächsten Abgleich nicht wieder."
       action={
         <button className={primaryButtonClass} disabled={busy} onClick={sync}>
           {busy ? "Abgleichen …" : "Abgleichen"}

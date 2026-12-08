@@ -1,4 +1,4 @@
-import { type Budget, type Category, type MonthExpense, planMonth } from "../budget";
+import { type Budget, type BudgetItem, type Category, type MonthExpense, planMonth } from "../budget";
 import type { BankTransaction } from "./types";
 
 /** Ids of expenses that came from the bank start with this, so a sync can tell them from those typed in. */
@@ -6,16 +6,34 @@ export const BANK_PREFIX = "bank:";
 
 export const isBankExpense = (e: Pick<MonthExpense, "id">) => e.id.startsWith(BANK_PREFIX);
 
+/** Outgoing payments that aren't by card: invoices paid by transfer, direct debits (LSV, eBill), standing orders, fees. */
+const BILL_CODES = new Set(["TRANSFER", "DIRECT_DEBIT", "STANDING_ORDER", "BILL_PAYMENT", "FEE", "TAX"]);
+
+const sameName = (a?: string | null, b?: string | null) =>
+  !!a && !!b && a.trim().toLowerCase().replace(/\s+/g, " ") === b.trim().toLowerCase().replace(/\s+/g, " ");
+
 /**
- * What counts as spending: card payments and cash from the ATM, less card refunds. Top-ups, currency
- * exchanges and transfers move money between accounts (or to people), and are left out, so rent paid by
- * transfer isn't counted on top of the fixed costs.
+ * What counts as spending: card payments, cash from the ATM and bills paid by transfer or direct debit, less
+ * card refunds. Top-ups and currency exchanges only move money, and transfers to the member's own name go to
+ * another account of theirs, so they are left out. A bill that matches a fixed cost of the plan is left out in
+ * bankExpenses, so rent paid by transfer isn't counted on top of the fixed costs.
  */
 function sign(t: BankTransaction): 1 | -1 | 0 {
   const code = t.bank_transaction_code?.code ?? "";
   if (t.credit_debit_indicator === "DBIT" && (code === "CARD_PAYMENT" || code === "ATM")) return 1;
+  if (t.credit_debit_indicator === "DBIT" && BILL_CODES.has(code) && !sameName(t.creditor?.name, t.debtor?.name)) return 1;
   if (t.credit_debit_indicator === "CRDT" && code === "CARD_REFUND") return -1;
   return 0;
+}
+
+const isBill = (t: BankTransaction) => BILL_CODES.has(t.bank_transaction_code?.code ?? "");
+
+/**
+ * Whether `amount` (in the budget's currency) is what one of the plan's fixed costs is paid with: within 1%,
+ * at least 1 of the currency, of the amount per interval (a yearly insurance is paid once with its yearly amount).
+ */
+export function isFixedCost(amount: number, fixed: Pick<BudgetItem, "amount">[]): boolean {
+  return fixed.some((f) => f.amount > 0 && Math.abs(amount - f.amount) <= Math.max(1, f.amount * 0.01));
 }
 
 /**
@@ -60,7 +78,7 @@ function merchant(t: BankTransaction, s: 1 | -1): string {
   const party = s === 1 ? t.creditor?.name : t.debtor?.name;
   const info = t.remittance_information?.filter(Boolean).join(" · ");
   if (t.bank_transaction_code?.code === "ATM") return `Bargeld ${party || info || ""}`.trim();
-  return (party || info || "Kartenzahlung").slice(0, 200);
+  return (party || info || (isBill(t) ? "Zahlung" : "Kartenzahlung")).slice(0, 200);
 }
 
 export interface ImportResult {
@@ -68,19 +86,23 @@ export interface ImportResult {
   byMonth: Map<string, MonthExpense[]>;
   /** Transactions in a currency without a rate, which were left out. */
   missingRate: Set<string>;
+  /** Bills left out because they match a fixed cost of the plan. */
+  fixedSkipped: number;
 }
 
 /**
- * The card payments of `transactions` as expenses in the budget's currency. `rates[currency]` is how much
+ * The spending of `transactions` (see `sign`) as expenses in the budget's currency, without bills that match one
+ * of the `fixed` costs. `rates[currency]` is how much
  * one unit of `currency` is in the budget's currency. Pending ones come in marked `pending`, as their amount
  * can still change; mergeBankExpenses replaces them on every sync.
  */
 export function bankExpenses(
   transactions: BankTransaction[],
-  opts: { currency: string; rates: Record<string, number>; categories: Category[] },
+  opts: { currency: string; rates: Record<string, number>; categories: Category[]; fixed?: Pick<BudgetItem, "amount">[] },
 ): ImportResult {
   const byMonth = new Map<string, MonthExpense[]>();
   const missingRate = new Set<string>();
+  let fixedSkipped = 0;
   const seen = new Set<string>();
   const sorted = [...transactions].sort((a, b) => day(a).localeCompare(day(b)));
   for (const t of sorted) {
@@ -101,12 +123,17 @@ export function bankExpenses(
       missingRate.add(from);
       continue;
     }
+    const amount = Math.round(s * raw * rate * 100) / 100;
+    if (isBill(t) && isFixedCost(amount, opts.fixed ?? [])) {
+      fixedSkipped++;
+      continue;
+    }
     const name = merchant(t, s);
     const category = s === 1 ? guessCategory(name, opts.categories) : undefined;
     const expense: MonthExpense = {
       id,
       name: s === -1 ? `Rückerstattung ${name}` : name,
-      amount: Math.round(s * raw * rate * 100) / 100,
+      amount,
       date,
       ...(from !== opts.currency ? { original: `${(s * raw).toFixed(2)} ${from}` } : {}),
       ...(category ? { category } : {}),
@@ -115,7 +142,7 @@ export function bankExpenses(
     const month = date.slice(0, 7);
     byMonth.set(month, [...(byMonth.get(month) ?? []), expense]);
   }
-  return { byMonth, missingRate };
+  return { byMonth, missingRate, fixedSkipped };
 }
 
 /**

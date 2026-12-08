@@ -13,7 +13,7 @@ export const maxDuration = 60;
 const MAX_BYTES = 2_000_000;
 
 /**
- * Brings the card payments since the last sync (the first time: since 1 January) into the months of the budget
+ * Brings the card payments and bills since the last sync (the first time: since 1 January) into the months of the budget
  * the page holds, saves it and sends it back. Body: `{ data: Budget, from?: "YYYY-MM-DD" }`. The page sends its
  * own budget, so changes it hasn't saved yet aren't lost.
  */
@@ -52,16 +52,24 @@ export async function POST(request: Request) {
   }
 
   const days = transactions.map((t) => t.booking_date || t.value_date || "").filter(Boolean).sort();
-  console.info(`bank sync: ${transactions.length} transactions from ${connection.accounts.length} accounts since ${from}, booked ${days[0] ?? "-"} to ${days.at(-1) ?? "-"}`);
+  const codes = Object.entries(
+    transactions.reduce<Record<string, number>>((n, t) => {
+      const k = `${t.credit_debit_indicator ?? "?"} ${t.bank_transaction_code?.code ?? "-"}`;
+      return { ...n, [k]: (n[k] ?? 0) + 1 };
+    }, {}),
+  )
+    .map(([k, n]) => `${k}: ${n}`)
+    .join(", ");
+  console.info(`bank sync: ${transactions.length} transactions from ${connection.accounts.length} accounts since ${from}, booked ${days[0] ?? "-"} to ${days.at(-1) ?? "-"} (${codes})`);
 
   // Today's rates; the bank's own rate isn't there for every currency.
   const foreign = [...new Set(transactions.map((t) => t.transaction_amount.currency))].filter((c) => c && c !== budget.currency);
   const quotes = await getQuotes(foreign.map((c) => fxSymbol(c, budget.currency))).catch(() => ({}) as Awaited<ReturnType<typeof getQuotes>>);
   const rates = Object.fromEntries(foreign.flatMap((c) => (quotes[fxSymbol(c, budget.currency)]?.price ? [[c, quotes[fxSymbol(c, budget.currency)].price]] : [])));
 
-  const { byMonth, missingRate } = bankExpenses(transactions, { currency: budget.currency, rates, categories: budget.categories });
+  const { byMonth, missingRate, fixedSkipped } = bankExpenses(transactions, { currency: budget.currency, rates, categories: budget.categories, fixed: budget.fixed });
   const merged = mergeBankExpenses(budget, byMonth, from);
   await saveBudget(id, merged.budget);
   await markSynced(id);
-  return Response.json({ data: merged.budget, added: merged.added, pending: merged.pending, from, missingRate: [...missingRate] });
+  return Response.json({ data: merged.budget, added: merged.added, pending: merged.pending, fixedSkipped, from, missingRate: [...missingRate] });
 }
