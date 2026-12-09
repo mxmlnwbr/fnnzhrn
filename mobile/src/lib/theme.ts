@@ -47,6 +47,17 @@ export function useColors(): Palette {
   return palettes[useColorScheme() === "dark" ? "dark" : "light"];
 }
 
+// The chart series of globals.css (--series-1 … 8); what's past them, or has none, takes `other`.
+const series = {
+  light: ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#4a3aa7", "#e34948"],
+  dark: ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9", "#e66767"],
+};
+
+/** The eight chart colours, for categories, asset classes and the like. */
+export function useSeries(): string[] {
+  return series[useColorScheme() === "dark" ? "dark" : "light"];
+}
+
 /** Green for gains, red for losses, muted for zero. */
 export function signColor(colors: Palette, value: number): string {
   return value > 0 ? colors.up : value < 0 ? colors.down : colors.muted;
