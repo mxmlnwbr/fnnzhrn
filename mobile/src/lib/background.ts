@@ -12,8 +12,8 @@ import { updateTagesbudgetWidget } from "./tagesbudget-widget";
 /**
  * Keeps the owner's Tagesbudget widget current while the app is closed, in two ways:
  *
- * - A silent push from the server whenever the budget changes elsewhere: a payment Apple Pay reported
- *   (/api/bank/tap), a Revolut sync, an entry on the website. The app wakes in the background for a few
+ * - A silent push from the server whenever the budget changes elsewhere: a Revolut sync, an entry on the
+ *   website. The app wakes in the background for a few
  *   seconds, fetches the budget and hands it to the widget.
  * - A background task iOS and Android run every half hour or so (when exactly is up to them): it syncs Revolut
  *   and updates the widget, so card payments show up without opening the app.

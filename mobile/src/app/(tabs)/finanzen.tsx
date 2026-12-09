@@ -143,7 +143,7 @@ export default function Finanzen() {
     return () => sub.remove();
   }, [owner, ready, sync, load]);
 
-  // A payment reported elsewhere (Apple Pay, the website, a sync in the background) while Finanzen is open.
+  // A change made elsewhere (the website, a sync in the background) while Finanzen is open.
   useEffect(() => {
     if (!owner) return;
     const offPush = onBudgetPush(() => load());

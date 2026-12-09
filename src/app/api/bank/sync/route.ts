@@ -5,7 +5,6 @@ import { loadStoredBudget, saveBudget } from "@/lib/budget-store";
 import { type BankTransaction, EnableBankingError, listTransactions } from "@/lib/bank/enable-banking";
 import { bankExpenses, mergeBankExpenses } from "@/lib/bank/import";
 import { markSynced, loadConnection } from "@/lib/bank/store";
-import { withStoredTaps } from "@/lib/bank/tap";
 import { availableToday } from "@/lib/daily";
 import { notifyBudgetChanged } from "@/lib/push";
 import { fxSymbol } from "@/lib/currency";
@@ -33,8 +32,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid body" }, { status: 400 });
   }
   const stored = await loadStoredBudget(id);
-  // Payments Apple Pay reported since the page loaded are matched with the bank's like the others.
-  const budget = withStoredTaps(normalizeBudget(body.data), stored);
+  const budget = normalizeBudget(body.data);
   const connection = await loadConnection(id);
   if (!connection?.sessionId || !connection.validUntil) return Response.json({ error: "Revolut ist noch nicht verbunden." }, { status: 400 });
   if (connection.validUntil.getTime() < Date.now()) return Response.json({ error: "Die Freigabe bei Revolut ist abgelaufen. Bitte neu verbinden.", expired: true }, { status: 400 });
@@ -75,7 +73,7 @@ export async function POST(request: Request) {
 
   const { byMonth, missingRate, skippedBills } = bankExpenses(transactions, { currency: budget.currency, rates, categories: budget.categories });
   if (skippedBills.length) console.info(`bank sync: bills left out: ${skippedBills.join("; ")}`);
-  const merged = mergeBankExpenses(budget, byMonth, from, budgetDate(now));
+  const merged = mergeBankExpenses(budget, byMonth, from);
   await saveBudget(id, merged.budget);
   await markSynced(id);
   // The other phones' widgets, when what's left today moved; the one asking has it already.

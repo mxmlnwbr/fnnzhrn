@@ -2,7 +2,6 @@ import { requireMemberUser, requireUser } from "@/lib/auth";
 import { normalizeBudget } from "@/lib/budget";
 import { after } from "next/server";
 import { loadBudget, loadStoredBudget, saveBudget } from "@/lib/budget-store";
-import { withStoredTaps } from "@/lib/bank/tap";
 import { availableToday } from "@/lib/daily";
 import { notifyBudgetChanged } from "@/lib/push";
 
@@ -17,9 +16,8 @@ export async function GET(request: Request) {
 }
 
 /**
- * Replaces the signed-in user's financial overview. Body: `{ data: Budget }`. Payments Apple Pay reported while
- * the page was open are kept (withStoredTaps). When what's left today changes, the user's phones are woken to
- * update the widget, all but the one sending (`X-Push-Token`).
+ * Replaces the signed-in user's financial overview. Body: `{ data: Budget }`. When what's left today changes,
+ * the user's phones are woken to update the widget, all but the one sending (`X-Push-Token`).
  */
 export async function PUT(request: Request) {
   const id = await requireUser(request);
@@ -33,7 +31,6 @@ export async function PUT(request: Request) {
     return Response.json({ error: `Invalid budget: ${(e as Error).message}` }, { status: 400 });
   }
   const stored = await loadStoredBudget(id);
-  data = withStoredTaps(data, stored);
   await saveBudget(id, data);
   const now = new Date();
   if (availableToday(stored, now) !== availableToday(data, now)) after(() => notifyBudgetChanged(id, request.headers.get("x-push-token")));

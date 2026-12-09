@@ -1,6 +1,5 @@
 import { type Budget, type MonthExpense, parseAmount, planMonth } from "@core/budget";
 import { isBankExpense } from "@core/bank/import";
-import { isTapExpense } from "@core/bank/tap";
 import { DEFAULT_CYCLE_DAY, dailyBudget, MAX_CYCLE_DAY } from "@core/daily";
 import { useRef, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from "react-native";
@@ -178,7 +177,7 @@ export function Heute({
                 </Text>
                 <Text style={[styles.small, { color: colors.muted }]} numberOfLines={1}>
                   {e.date ? dayLabel(e.date, d.today) : "ohne Datum"}
-                  {isTapExpense(e) ? " · Apple Pay" : isBankExpense(e) ? " · Revolut" : " · von Hand"}
+                  {isBankExpense(e) ? " · Revolut" : " · von Hand"}
                   {e.original ? ` · ${e.original}` : ""}
                   {e.pending ? " · ausstehend" : ""}
                 </Text>

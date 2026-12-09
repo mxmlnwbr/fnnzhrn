@@ -2,7 +2,7 @@ import { requireOwner, requireUser } from "@/lib/auth";
 import { deletePushToken, isPushToken, savePushToken } from "@/lib/push";
 
 /**
- * The app's push token, so a change to the budget made elsewhere (Revolut, Apple Pay, the website) wakes it to
+ * The app's push token, so a change to the budget made elsewhere (Revolut, the website) wakes it to
  * update the Tagesbudget widget. Only the owner has the widget. Body: `{ token, platform }`.
  */
 export async function POST(request: Request) {
