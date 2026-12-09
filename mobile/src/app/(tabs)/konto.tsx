@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { DeleteAccount } from "@/components/DeleteAccount";
 import { Button, Card } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
+import { disableBackground } from "@/lib/background";
 import { API_URL } from "@/lib/config";
 import { useColors } from "@/lib/theme";
 import { useAndroidTop } from "@/lib/insets";
@@ -30,7 +31,15 @@ export default function Konto() {
       </Text>
       <View style={styles.actions}>
         <Button title="fnnzhrn.ch öffnen" variant="secondary" onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/depot`)} />
-        <Button title="Abmelden" variant="secondary" onPress={() => authClient.signOut()} />
+        <Button
+          title="Abmelden"
+          variant="secondary"
+          onPress={async () => {
+            // Before signing out: telling the server to stop waking this phone needs the session.
+            await disableBackground(true);
+            authClient.signOut();
+          }}
+        />
       </View>
       {deleting ? (
         <DeleteAccount onCancel={() => setDeleting(false)} />

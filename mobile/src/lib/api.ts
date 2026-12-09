@@ -11,6 +11,13 @@ export class ApiError extends Error {
   }
 }
 
+let pushToken: string | null = null;
+
+/** This device's push token, sent along as `X-Push-Token` so the server doesn't wake the device that made a change. */
+export function setPushToken(token: string | null) {
+  pushToken = token;
+}
+
 /** GETs a path of the web app's API (e.g. `/api/portfolio`) with the session cookie and returns its JSON. */
 export function getJson<T>(path: string): Promise<T> {
   return request<T>(path);
@@ -26,6 +33,11 @@ export function postJson<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
 }
 
+/** DELETEs with a JSON body, e.g. `{ token }` to `/api/push`. */
+export function deleteJson<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, { method: "DELETE", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
+}
+
 async function request<T>(path: string, init: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<T> {
   const cookie = await authClient.getCookie();
   let res: Response;
@@ -33,7 +45,7 @@ async function request<T>(path: string, init: { method?: string; body?: string; 
     // The cookie goes in by hand; `credentials: "omit"` keeps the native cookie jar out of it.
     res = await fetch(`${API_URL}${path}`, {
       ...init,
-      headers: { ...init.headers, ...(cookie ? { Cookie: cookie } : {}) },
+      headers: { ...init.headers, ...(cookie ? { Cookie: cookie } : {}), ...(pushToken ? { "X-Push-Token": pushToken } : {}) },
       credentials: "omit",
     });
   } catch {

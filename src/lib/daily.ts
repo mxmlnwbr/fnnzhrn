@@ -77,3 +77,6 @@ export function dailyBudget(budget: Budget, now: Date, offset = 0): DailyBudget 
   const spent = entries.reduce((s, e) => s + e.amount, 0);
   return { today, cycle, past, day, free, perDay, allowance, spent, available: allowance - spent, entries };
 }
+
+/** What's left today in rappen, to tell whether a change to the budget moves the Tagesbudget. */
+export const availableToday = (budget: Budget | null, now: Date) => (budget ? Math.round(dailyBudget(budget, now).available * 100) : null);
