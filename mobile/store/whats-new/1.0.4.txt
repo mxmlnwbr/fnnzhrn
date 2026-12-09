@@ -1,0 +1,1 @@
+Finanzen: Kategorien, Ausgaben pro Monat nach Kategorie und ein neuer Verlauf mit dem Vergleich zum Vorjahr. Widget: Das Tagesbudget bleibt auch bei geschlossener App aktuell, neue Revolut-Zahlungen kommen im Hintergrund dazu.
