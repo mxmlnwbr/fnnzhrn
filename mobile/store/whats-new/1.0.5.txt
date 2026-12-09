@@ -1,1 +1,1 @@
-Depot: Entwicklung als Grafik, Aufteilung als Kuchendiagramm nach Klasse, Sektor, Währung oder Titel, dazu Dividenden, Gebühren und Konten.
+Depot: Entwicklung als Grafik, Aufteilung als Kuchendiagramm nach Klasse, Sektor, Währung oder Titel, dazu Dividenden, Gebühren und Konten. Finanzen: Kategorien, Ausgaben pro Monat nach Kategorie und ein neuer Verlauf mit dem Vergleich zum Vorjahr. Widget: Das Tagesbudget bleibt auch bei geschlossener App aktuell, neue Revolut-Zahlungen kommen im Hintergrund dazu.
