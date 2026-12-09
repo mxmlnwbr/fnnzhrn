@@ -12,12 +12,13 @@ import {
   summarizeMonth,
   withSnapshots,
 } from "@core/budget";
-import { withBankFrom } from "@core/bank/import";
+import { isBankExpense, withBankFrom } from "@core/bank/import";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from "react-native";
 
 import { type BankLine, Heute } from "@/components/Heute";
+import { CategoriesCard, HistoryView, MonthCategoriesCard } from "@/components/FinanzStats";
 import { Button, Card, DiscreetToggle, Segmented } from "@/components/ui";
 import { ApiError, getJson, postJson, putJson } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
@@ -26,8 +27,9 @@ import { formatMoney } from "@/lib/format";
 import { useColors, type Palette } from "@/lib/theme";
 import { useAndroidTop } from "@/lib/insets";
 import { updateTagesbudgetWidget } from "@/lib/tagesbudget-widget";
+import { onBudget, onBudgetPush } from "@/lib/background";
 
-type View_ = "heute" | "overview" | "month";
+type View_ = "heute" | "overview" | "month" | "history";
 type Period = "month" | "year";
 type SaveState = "saved" | "saving" | "error";
 
@@ -66,7 +68,7 @@ export default function Finanzen() {
   // shown, so the next tap on the widget opens it again after switching away.
   const { view: linked } = useLocalSearchParams<{ view?: string }>();
   useEffect(() => {
-    if (linked !== "heute" && linked !== "month" && linked !== "overview") return;
+    if (linked !== "heute" && linked !== "month" && linked !== "overview" && linked !== "history") return;
     setView(linked);
     router.setParams({ view: undefined });
   }, [linked]);
@@ -82,9 +84,14 @@ export default function Finanzen() {
     if (e instanceof ApiError && e.status === 401) authClient.signOut();
   }, []);
 
+  // Uploads still on their way; a budget fetched meanwhile would be older than what's on screen.
+  const uploading = useRef(0);
+
   const load = useCallback(async () => {
     try {
       const { data } = await getJson<{ data: Budget }>("/api/budget");
+      if (uploading.current) return;
+      budgetRef.current = data;
       setBudget(data);
       setError(null);
     } catch (e) {
@@ -122,20 +129,39 @@ export default function Finanzen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The owner's payments come in when Finanzen opens and whenever the app comes back to the front.
+  // The owner's payments come in when Finanzen opens and whenever the app comes back to the front. Coming back,
+  // the budget is fetched first: the background may have brought payments, the website entries.
   const ready = !!budget;
   useEffect(() => {
-    if (!owner || !ready) return;
-    sync();
-    const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active" && Date.now() - lastSync.current > SYNC_EVERY) sync();
+    if (!ready) return;
+    if (owner) sync();
+    const sub = AppState.addEventListener("change", async (state) => {
+      if (state !== "active") return;
+      await load();
+      if (owner && Date.now() - lastSync.current > SYNC_EVERY) sync();
     });
     return () => sub.remove();
-  }, [owner, ready, sync]);
+  }, [owner, ready, sync, load]);
+
+  // A payment reported elsewhere (Apple Pay, the website, a sync in the background) while Finanzen is open.
+  useEffect(() => {
+    if (!owner) return;
+    const offPush = onBudgetPush(() => load());
+    const offBudget = onBudget((data) => {
+      if (uploading.current) return;
+      budgetRef.current = data;
+      setBudget(data);
+    });
+    return () => {
+      offPush();
+      offBudget();
+    };
+  }, [owner, load]);
 
   async function upload(next: Budget) {
     latest.current = next;
     setSave("saving");
+    uploading.current++;
     try {
       await putJson("/api/budget", { data: next });
       // A newer change may have started meanwhile; it reports its own result.
@@ -143,6 +169,8 @@ export default function Finanzen() {
     } catch (e) {
       if (latest.current === next) setSave("error");
       if (e instanceof ApiError && e.status === 401) authClient.signOut();
+    } finally {
+      uploading.current--;
     }
   }
 
@@ -180,6 +208,7 @@ export default function Finanzen() {
           ...(owner ? [{ value: "heute" as const, label: "Heute" }] : []),
           { value: "month", label: "Monat" },
           { value: "overview", label: "Plan" },
+          { value: "history", label: "Verlauf" },
         ]}
         value={view}
         onChange={setView}
@@ -202,10 +231,19 @@ export default function Finanzen() {
           onChange={(month, expenses) =>
             change((b) => {
               const current = b.months.find((m) => m.month === month) ?? planMonth(b, month);
-              return { ...b, months: [...b.months.filter((m) => m.month !== month), { ...current, expenses }] };
+              // A bank expense that's removed stays out of later syncs, as on the website.
+              const kept = new Set(expenses.map((e) => e.id));
+              const skipped = current.expenses.filter((e) => isBankExpense(e) && !kept.has(e.id)).map((e) => e.id);
+              return {
+                ...b,
+                months: [...b.months.filter((m) => m.month !== month), { ...current, expenses }].sort((x, y) => x.month.localeCompare(y.month)),
+                ...(skipped.length ? { bankSkipped: [...(b.bankSkipped ?? []), ...skipped] } : {}),
+              };
             })
           }
         />
+      ) : view === "history" ? (
+        <HistoryView budget={budget} period={period} onPeriod={setPeriod} colors={colors} />
       ) : (
         <PlanView budget={budget} period={period} onPeriod={setPeriod} colors={colors} />
       )}
@@ -284,6 +322,8 @@ function MonthView({
         </View>
         {month.planned > 0 && <Meter value={s.spent} max={month.planned} colors={colors} />}
       </Card>
+
+      <MonthCategoriesCard month={month} categories={budget.categories} money={money} colors={colors} />
 
       <AddExpense categories={budget.categories} colors={colors} onAdd={(e) => onChange(month.month, [...month.expenses, e])} />
 
@@ -456,6 +496,8 @@ function PlanView({ budget, period, onPeriod, colors }: { budget: Budget; period
           )}
         </Card>
       )}
+
+      <CategoriesCard budget={budget} period={period} money={money} colors={colors} />
 
       {(["income", "fixed", "variable", "invest"] as const).map((section) => (
         <SectionList key={section} title={SECTION_TITLES[section]} items={budget[section]} period={period} money={money} colors={colors} />

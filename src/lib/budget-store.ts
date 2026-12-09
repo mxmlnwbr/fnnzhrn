@@ -49,6 +49,14 @@ export async function loadBudget(userId: string, email: string): Promise<Budget>
   return budget;
 }
 
+/** What's saved for the user, as it is, or null when nothing is. */
+export async function loadStoredBudget(userId: string): Promise<Budget | null> {
+  const pool = getPool()!;
+  await ensureTable(pool);
+  const { rows } = await pool.query("select data from budgets where user_id = $1", [userId]);
+  return rows[0] ? normalizeBudget(rows[0].data) : null;
+}
+
 export async function saveBudget(userId: string, budget: Budget) {
   const pool = getPool()!;
   await ensureTable(pool);

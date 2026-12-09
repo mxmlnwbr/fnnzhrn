@@ -1,9 +1,13 @@
 import { requireOwner } from "@/lib/auth";
 import { budgetDate, normalizeBudget } from "@/lib/budget";
-import { saveBudget } from "@/lib/budget-store";
+import { after } from "next/server";
+import { loadStoredBudget, saveBudget } from "@/lib/budget-store";
 import { type BankTransaction, EnableBankingError, listTransactions } from "@/lib/bank/enable-banking";
 import { bankExpenses, mergeBankExpenses } from "@/lib/bank/import";
 import { markSynced, loadConnection } from "@/lib/bank/store";
+import { withStoredTaps } from "@/lib/bank/tap";
+import { availableToday } from "@/lib/daily";
+import { notifyBudgetChanged } from "@/lib/push";
 import { fxSymbol } from "@/lib/currency";
 import { getQuotes } from "@/lib/yahoo";
 
@@ -15,7 +19,7 @@ const MAX_BYTES = 2_000_000;
 /**
  * Brings the card payments and bills since the last sync (the first time: since 1 January) into the months of the budget
  * the page holds, saves it and sends it back. Body: `{ data: Budget, from?: "YYYY-MM-DD" }`. The page sends its
- * own budget, so changes it hasn't saved yet aren't lost.
+ * own budget, so changes it hasn't saved yet aren't lost. Sends `X-Push-Token` from the app, so that device isn't woken.
  */
 export async function POST(request: Request) {
   const id = await requireOwner(request);
@@ -28,7 +32,9 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "Invalid body" }, { status: 400 });
   }
-  const budget = normalizeBudget(body.data);
+  const stored = await loadStoredBudget(id);
+  // Payments Apple Pay reported since the page loaded are matched with the bank's like the others.
+  const budget = withStoredTaps(normalizeBudget(body.data), stored);
   const connection = await loadConnection(id);
   if (!connection?.sessionId || !connection.validUntil) return Response.json({ error: "Revolut ist noch nicht verbunden." }, { status: 400 });
   if (connection.validUntil.getTime() < Date.now()) return Response.json({ error: "Die Freigabe bei Revolut ist abgelaufen. Bitte neu verbinden.", expired: true }, { status: 400 });
@@ -69,8 +75,10 @@ export async function POST(request: Request) {
 
   const { byMonth, missingRate, skippedBills } = bankExpenses(transactions, { currency: budget.currency, rates, categories: budget.categories });
   if (skippedBills.length) console.info(`bank sync: bills left out: ${skippedBills.join("; ")}`);
-  const merged = mergeBankExpenses(budget, byMonth, from);
+  const merged = mergeBankExpenses(budget, byMonth, from, budgetDate(now));
   await saveBudget(id, merged.budget);
   await markSynced(id);
+  // The other phones' widgets, when what's left today moved; the one asking has it already.
+  if (availableToday(stored, now) !== availableToday(merged.budget, now)) after(() => notifyBudgetChanged(id, request.headers.get("x-push-token")));
   return Response.json({ data: merged.budget, added: merged.added, pending: merged.pending, from, missingRate: [...missingRate] });
 }

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { type Budget, type BudgetMonth, type MonthExpense, parseAmount, planMonth } from "@/lib/budget";
 import { isBankExpense, removedBankIds } from "@/lib/bank/import";
+import { isTapExpense } from "@/lib/bank/tap";
 import { DEFAULT_CYCLE_DAY, dailyBudget, MAX_CYCLE_DAY } from "@/lib/daily";
 import { type BankSync, dateTime } from "./BankConnect";
 import { buttonClass, Card, inputClass, primaryButtonClass } from "./ui";
@@ -192,7 +193,7 @@ export function DailyBudget({
                   <div className="truncate">{e.name || "Eintrag"}</div>
                   <div className="truncate text-xs text-zinc-500">
                     {e.date ? dayLabel(e.date, d.today) : "ohne Datum"}
-                    {isBankExpense(e) ? " · Revolut" : " · von Hand"}
+                    {isTapExpense(e) ? " · Apple Pay" : isBankExpense(e) ? " · Revolut" : " · von Hand"}
                     {e.original && ` · ${e.original}`}
                     {e.pending && <span className="text-amber-600 dark:text-amber-500"> · ausstehend</span>}
                   </div>

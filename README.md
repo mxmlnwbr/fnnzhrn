@@ -53,6 +53,8 @@ src/
     api/cockpit/*          Cockpit data (see below)
     api/budget             The signed-in user's financial overview
     api/bank, bank/callback, bank/sync  Revolut through the owner's Enable Banking app (see Finanzen → Owner extras)
+    api/bank/tap, bank/shortcut  Apple Pay payments reported at once by the owner's iPhone shortcut, and its key
+    api/push               The app's push token, to wake it when the budget changes (widget)
     assistant/embed        The assistant chat alone, for the Cockpit's iframe (/assistant redirects to /depot)
     api/assistant/chat     Answers a question with the user's own Claude API key, streamed
     api/assistant/key      Connects or removes the key; reports what the assistant has cost
@@ -161,6 +163,10 @@ One account, marked `owner` in the database (`update "user" set "owner" = true w
 - A merchant's name suggests one of the member's categories, picked by the category's name, so renamed or custom categories work too (Migros → a category called Essen or Lebensmittel, SBB → Mobilität, …). Nothing fits, no category.
 - Expenses from the bank have ids starting with `bank:`. A sync never changes one that's already there, so renaming or recategorising sticks, and removing one puts its id in the budget's `bankSkipped`, so it doesn't come back. A month that isn't in the budget yet starts from the current plan.
 - The page sends its own budget with the sync, so changes it hasn't saved yet aren't lost.
+
+**Apple Pay, at once.** Revolut has no push: Enable Banking only answers when asked. So payments with the Revolut card through Apple Pay can also be reported the moment they're made, by an automation in Apple's Shortcuts app («Transaktion», limited to the Revolut card, «Sofort ausführen»), which posts the amount and merchant to `/api/bank/tap` with `Authorization: Bearer <key>`. The key comes from the app (Konto → Apple Pay sofort zählen, `/api/bank/shortcut`); only its SHA-256 is kept (`shortcut_tokens`, created on first use), and it only works while the account is the approved owner. The payment goes into today's expenses as pending, with an id starting `bank:tap:` (`src/lib/bank/tap.ts`), so it's treated like the bank's. The answer's `text` (e.g. «Heute noch CHF 43.20») can be shown by the shortcut. Every sync replaces it with the bank's entry for it: one booked on the same day or up to three days later for about the same amount (a few rappen, or 3 % for other currencies); a tap no sync has matched for five days is dropped once a sync covers its day. Pages and the app save their own copy of the budget, so a save (`PUT /api/budget`, the sync) keeps taps that came in meanwhile unless they were removed (`withStoredTaps`).
+
+**Widget in the background.** The app registers an Expo push token for the owner (`/api/push`, `push_tokens`, created on first use). Whenever what's left today changes on the server (a tap, a sync, an entry on the website), the server sends the owner's other devices a silent push through Expo's push service (`src/lib/push.ts`, after the response); the app wakes, fetches the budget and updates the widget. The device that made the change sends `X-Push-Token` and isn't woken. Optional: `EXPO_ACCESS_TOKEN`, if push security is turned on for the Expo project.
 
 Revolut only gives out more than the last 90 days in the minutes right after the consent, which is why the first sync runs as soon as the owner comes back from Revolut. **Trennen** ends the session at Enable Banking; imported expenses stay.
 

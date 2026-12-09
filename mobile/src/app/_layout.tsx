@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { useColorScheme } from "react-native";
 
 import { authClient } from "@/lib/auth-client";
+// Defines the background tasks; they must exist as soon as the code loads, also when iOS starts the app in the background.
+import { disableBackground, enableBackground } from "@/lib/background";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -28,6 +30,14 @@ export default function RootLayout() {
     setApproved(!!(session?.user as { authorized?: boolean } | undefined)?.authorized);
     SplashScreen.hideAsync();
   }, [isPending, session]);
+
+  // Only the owner has the Tagesbudget widget, so only the owner's app keeps it current in the background.
+  const owner = !!(session?.user as { owner?: boolean } | undefined)?.owner && !!(session?.user as { authorized?: boolean } | undefined)?.authorized;
+  useEffect(() => {
+    if (isPending) return;
+    if (owner) enableBackground();
+    else disableBackground();
+  }, [isPending, owner]);
 
   if (signedIn === null) return null;
   return (

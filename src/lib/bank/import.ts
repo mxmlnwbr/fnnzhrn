@@ -1,4 +1,5 @@
 import { type Budget, type Category, type MonthExpense, planMonth } from "../budget";
+import { isTapExpense, matchTaps, TAP_KEEP_DAYS, tapAge } from "./tap";
 import type { BankTransaction } from "./types";
 
 /** Ids of expenses that came from the bank start with this, so a sync can tell them from those typed in. */
@@ -149,14 +150,19 @@ export function bankExpenses(
  * ("YYYY-MM-DD", where the sync started) on are replaced by what the bank says now: dropped when the payment
  * fell through or was booked under another id, updated when it's still pending or was booked under the same
  * id (keeping the member's name and category). A month that isn't in the budget yet starts from the current plan.
+ *
+ * Payments reported by Apple Pay (see tap.ts) give way to the bank's entry for them, which takes their category
+ * if it has none; one the bank hasn't brought after TAP_KEEP_DAYS days (counted to `today`) is dropped once the
+ * sync covers its day.
  */
 export function mergeBankExpenses(
   budget: Budget,
   byMonth: Map<string, MonthExpense[]>,
   from = "",
-): { budget: Budget; added: number; pending: number } {
+  today = "",
+): { budget: Budget; added: number; pending: number; taps: number } {
   const skipped = new Set(budget.bankSkipped ?? []);
-  const replaced = (e: MonthExpense) => isBankExpense(e) && e.pending && (e.date ?? "") >= from;
+  const replaced = (e: MonthExpense) => isBankExpense(e) && !isTapExpense(e) && e.pending && (e.date ?? "") >= from;
   const before = new Map<string, MonthExpense>();
   const months = new Map(
     budget.months.map((m) => {
@@ -184,7 +190,27 @@ export function mergeBankExpenses(
     if (!fresh.length) continue;
     months.set(key, { ...month, expenses: [...month.expenses, ...fresh] });
   }
-  return { budget: { ...budget, months: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)) }, added, pending };
+
+  const taps = [...months.values()].flatMap((m) => m.expenses.filter(isTapExpense));
+  let resolved = 0;
+  if (taps.length) {
+    const matched = matchTaps(taps, [...byMonth.values()].flat().filter((e) => !skipped.has(e.id)));
+    const categoryFor = new Map<string, string>();
+    for (const tap of taps) {
+      const bank = matched.get(tap.id);
+      if (bank && tap.category) categoryFor.set(bank, tap.category);
+    }
+    const stale = (tap: MonthExpense) => !!today && (tap.date ?? "") >= from && tapAge(tap, today) >= TAP_KEEP_DAYS;
+    for (const [key, month] of months) {
+      if (!month.expenses.some((e) => isTapExpense(e) || categoryFor.has(e.id))) continue;
+      const expenses = month.expenses
+        .filter((e) => !isTapExpense(e) || !(matched.has(e.id) || stale(e)))
+        .map((e) => (categoryFor.has(e.id) && !e.category ? { ...e, category: categoryFor.get(e.id) } : e));
+      resolved += month.expenses.length - expenses.length;
+      months.set(key, { ...month, expenses });
+    }
+  }
+  return { budget: { ...budget, months: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)) }, added, pending, taps: resolved };
 }
 
 /** Ids of bank expenses that are in `before` but not in `after`, so a later sync doesn't bring them back. */

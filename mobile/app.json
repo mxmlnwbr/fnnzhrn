@@ -70,7 +70,14 @@
           ],
           "enableAndroid": true
         }
-      ]
+      ],
+      [
+        "expo-notifications",
+        {
+          "enableBackgroundRemoteNotifications": true
+        }
+      ],
+      "expo-background-task"
     ],
     "experiments": {
       "typedRoutes": true,
