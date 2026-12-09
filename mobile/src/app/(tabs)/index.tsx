@@ -1,11 +1,12 @@
 import { cashCurrencies, loadMarketData, type MarketData } from "@core/market";
-import { summarize } from "@core/portfolio";
+import { buildHistory, incomeOverview, summarize } from "@core/portfolio";
 import { ALL_DEPOTS_ID, combineDepots, depotIdOf } from "@core/sync";
 import type { Depot, DepotStore, Holding, Transaction } from "@core/types";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { AllocationCard, CashCard, DividendCard, FeeCard, PerformanceCard } from "@/components/DepotDetails";
 import { Card, DiscreetToggle } from "@/components/ui";
 import { ApiError, getJson } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
@@ -23,7 +24,8 @@ const TYPE_LABEL: Record<Transaction["type"], string> = { buy: "Kauf", sell: "Ve
 
 /**
  * The Depot: the same depots as on fnnzhrn.ch, with today's prices. Totals and holdings come from the
- * web app's own calculation (src/lib/portfolio.ts). New transactions are entered in /transaktion; the
+ * web app's own calculation (src/lib/portfolio.ts), and so do the details below them (components/DepotDetails.tsx):
+ * the development since the first purchase, the split as a donut, dividends, fees and the accounts. New transactions are entered in /transaktion; the
  * latest ones are listed here and deleted with a long press. A Swissquote or Yuh export is imported
  * with the same code as on the website (src/lib/depot-import.ts).
  */
@@ -34,6 +36,8 @@ export default function DepotScreen() {
   const [store, setStore] = useState<DepotStore | null>(null);
   const [active, setActive] = useState(ALL_DEPOTS_ID);
   const [market, setMarket] = useState<{ key: string; data: MarketData } | null>(null);
+  // The price history for the chart comes after the quotes, so the totals don't wait for it.
+  const [full, setFull] = useState<{ key: string; data: MarketData } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [reload, setReload] = useState(0);
@@ -68,8 +72,13 @@ export default function DepotScreen() {
     if (!depot) return;
     let cancelled = false;
     const { transactions, cash, settings } = depot.data;
-    loadMarketData(getJson, transactions, cashCurrencies(transactions, cash), settings.baseCurrency, { history: false })
-      .then((data) => !cancelled && setMarket({ key, data }))
+    const currencies = cashCurrencies(transactions, cash);
+    loadMarketData(getJson, transactions, currencies, settings.baseCurrency, { history: false })
+      .then((data) => {
+        if (cancelled) return;
+        setMarket({ key, data });
+        return loadMarketData(getJson, transactions, currencies, settings.baseCurrency).then((d) => !cancelled && setFull({ key, data: d }));
+      })
       .catch((e) => !cancelled && fail(e));
     return () => {
       cancelled = true;
@@ -127,6 +136,26 @@ export default function DepotScreen() {
     : [];
   const current = market?.key === key ? market.data : null;
   const summary = depot && current ? summarize(depot.data.transactions, current.quotes, current.fx, depot.data.cash) : null;
+  const withHistory = full?.key === key ? full.data : null;
+  const history = useMemo(() => {
+    if (!depot || !withHistory) return [];
+    const currencies = Object.fromEntries(Object.values(withHistory.quotes).map((q) => [q.symbol, q.currency]));
+    return buildHistory(depot.data.transactions, withHistory.prices, currencies, withHistory.fxHistory, base);
+    // `withHistory` changes with the depot's key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [withHistory, base]);
+  const income = useMemo(
+    () => (depot && current ? incomeOverview(depot.data.transactions, current.quotes, current.fx) : null),
+    // `current` changes with the depot's key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [current],
+  );
+  const cashByCurrency = useMemo(() => {
+    const out: Record<string, number> = {};
+    if (depot && current) for (const a of depot.data.cash) out[a.currency] = (out[a.currency] ?? 0) + a.balance * (current.fx[a.currency] ?? 1);
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current]);
 
   return (
     <ScrollView
@@ -219,14 +248,43 @@ export default function DepotScreen() {
               <Text style={[styles.big, { color: colors.fg }]}>{formatMoney(summary.netWorth, base)}</Text>
               <View style={styles.row}>
                 <Stat label="Heute" colors={colors} value={summary.dayChange} text={`${formatSignedMoney(summary.dayChange, base)} · ${formatPercent(summary.dayChangePercent)}`} />
-                <Stat label="Gesamtrendite" colors={colors} value={summary.totalReturn} text={formatPercent(summary.totalReturnPercent)} />
+                <Stat
+                  label="Gesamtrendite"
+                  colors={colors}
+                  value={summary.totalReturn}
+                  text={`${formatSignedMoney(summary.totalReturn, base)} · ${formatPercent(summary.totalReturnPercent)}`}
+                />
+              </View>
+              <View style={styles.row}>
+                <Stat
+                  label="Gewinn/Verlust"
+                  colors={colors}
+                  value={summary.unrealizedPL}
+                  text={`${formatSignedMoney(summary.unrealizedPL, base)}${summary.costBasis ? ` · ${formatPercent(summary.unrealizedPL / summary.costBasis)}` : ""}`}
+                />
+                <Stat label="Realisiert" colors={colors} value={summary.realizedPL} text={formatSignedMoney(summary.realizedPL, base)} />
               </View>
               <View style={styles.row}>
                 <Stat label="Aktien" colors={colors} text={formatMoney(summary.marketValue, base)} />
                 <Stat label="Bargeld" colors={colors} text={formatMoney(summary.cash, base)} />
               </View>
+              <Text style={[styles.meta, styles.detail, { color: colors.muted }]}>
+                Gesamtrendite: Gewinn/Verlust + realisiert + Dividenden {formatMoney(summary.dividends, base)}
+                {summary.custodyFees ? ` − Depotgebühren ${formatMoney(summary.custodyFees, base)}` : ""}
+              </Text>
             </Card>
           )}
+
+          <PerformanceCard history={history} base={base} loading={!withHistory} discreet={discreet} colors={colors} />
+          <AllocationCard
+            holdings={summary.holdings}
+            quotes={current!.quotes}
+            cashByCurrency={cashByCurrency}
+            overrides={depot!.data.settings.categories ?? {}}
+            base={base}
+            discreet={discreet}
+            colors={colors}
+          />
 
           <Text style={[styles.section, { color: colors.fg }]}>Positionen</Text>
           {summary.holdings.length === 0 ? (
@@ -238,6 +296,9 @@ export default function DepotScreen() {
               ))}
             </Card>
           )}
+          {income && <DividendCard overview={income} quotes={current!.quotes} base={base} discreet={discreet} colors={colors} />}
+          {income && <FeeCard overview={income} quotes={current!.quotes} base={base} discreet={discreet} colors={colors} />}
+          <CashCard accounts={depot!.data.cash} fx={current!.fx} base={base} discreet={discreet} colors={colors} />
           {recent.length > 0 && (
             <>
               <Text style={[styles.section, { color: colors.fg }]}>Letzte Transaktionen</Text>
@@ -391,4 +452,5 @@ const styles = StyleSheet.create({
   bar: { height: 4, borderRadius: 2, marginTop: 4, overflow: "hidden" },
   barFill: { height: 4, borderRadius: 2 },
   footnote: { fontSize: 12, textAlign: "center" },
+  detail: { marginTop: 12 },
 });

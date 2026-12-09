@@ -10,13 +10,13 @@ import {
   snapshotFree,
 } from "@core/budget";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, useColorScheme, View } from "react-native";
-import Svg, { Circle } from "react-native-svg";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { Donut } from "@/components/Donut";
 import { Card, Segmented } from "@/components/ui";
 import { useDiscreet } from "@/lib/discreet";
 import { formatMoney } from "@/lib/format";
-import type { Palette } from "@/lib/theme";
+import { type Palette, useSeries } from "@/lib/theme";
 
 /**
  * The statistics of the website's Finanzen (src/components/BudgetPlanner.tsx) for the app, read-only: the plan's
@@ -26,74 +26,14 @@ import type { Palette } from "@/lib/theme";
 
 type Period = "month" | "year";
 
-// The chart series of globals.css (--series-1 … 8, --series-other).
-const SERIES = {
-  light: ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#4a3aa7", "#e34948"],
-  dark: ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9", "#e66767"],
-};
-
 /** The palette has eight hues; categories past that and expenses without a category stay grey. */
 function useCategoryColor(colors: Palette) {
-  const series = SERIES[useColorScheme() === "dark" ? "dark" : "light"];
+  const series = useSeries();
   return (index: number) => (index >= 0 && index < series.length ? series[index] : colors.other);
 }
 
 const percent = (v: number) => `${(v * 100).toFixed(1)}%`;
 const whole = (v: number) => new Intl.NumberFormat("de-CH", { maximumFractionDigits: 0 }).format(v);
-
-/** A donut of `slices`; the selected one's share stands in the middle, else `center`. */
-function Donut({
-  slices,
-  selected,
-  center,
-  colors,
-}: {
-  slices: { key: string; value: number; color: string }[];
-  selected: number | null;
-  center: { label: string; value: string };
-  colors: Palette;
-}) {
-  const size = 150;
-  const stroke = 24;
-  const r = (size - stroke) / 2;
-  const circumference = 2 * Math.PI * r;
-  const total = slices.reduce((s, x) => s + x.value, 0);
-  const gap = slices.length > 1 ? 2 : 0;
-  let offset = 0;
-  const current = selected !== null ? slices[selected] : null;
-  return (
-    <View style={{ width: size, height: size, alignSelf: "center" }}>
-      <Svg width={size} height={size} style={{ transform: [{ rotate: "-90deg" }] }}>
-        {slices.map((s, i) => {
-          const length = (s.value / total) * circumference;
-          const dash = Math.max(0, length - gap);
-          const el = (
-            <Circle
-              key={s.key}
-              cx={size / 2}
-              cy={size / 2}
-              r={r}
-              fill="none"
-              stroke={s.color}
-              strokeWidth={selected === i ? stroke + 4 : stroke}
-              strokeDasharray={`${dash} ${circumference - dash}`}
-              strokeDashoffset={-offset}
-              opacity={selected === null || selected === i ? 1 : 0.35}
-            />
-          );
-          offset += length;
-          return el;
-        })}
-      </Svg>
-      <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
-        <Text style={[styles.small, { color: colors.muted }]} numberOfLines={1}>
-          {current ? current.key : center.label}
-        </Text>
-        <Text style={[styles.centerValue, { color: colors.fg }]}>{current ? percent(current.value / total) : center.value}</Text>
-      </View>
-    </View>
-  );
-}
 
 /** The plan's fixed and flexible expenses per category, as on the website's Übersicht. Tap a row to see its share. */
 export function CategoriesCard({ budget, period, money, colors }: { budget: Budget; period: Period; money: (v: number) => string; colors: Palette }) {
@@ -291,8 +231,6 @@ export function HistoryView({ budget, period, onPeriod, colors }: { budget: Budg
 const styles = StyleSheet.create({
   cardTitle: { fontSize: 17, fontWeight: "600", marginBottom: 10 },
   small: { fontSize: 13, fontVariant: ["tabular-nums"] },
-  center: { alignItems: "center", justifyContent: "center", paddingHorizontal: 30 },
-  centerValue: { fontSize: 20, fontWeight: "700", fontVariant: ["tabular-nums"] },
   rows: { marginTop: 12 },
   catRow: { paddingVertical: 8, paddingHorizontal: 6, marginHorizontal: -6, borderRadius: 6 },
   catLine: { flexDirection: "row", alignItems: "center", gap: 8 },
