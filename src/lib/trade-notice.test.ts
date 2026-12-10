@@ -196,3 +196,34 @@ describe("noticeFields", () => {
     expect(partial.missing).toEqual(["Symbol", "Art", "Datum", "Anzahl", "Kurs"]);
   });
 });
+
+describe("parseTradeNotice, layout of current PDFs", () => {
+  // Today's PDFs put the totals before the execution lines; a fractional share has "Kauf" alone as its heading.
+  const FRACTION = `TRANSAKTIONSBELEG
+Gland, 25.11.2026
+Unsere Referenz: 800000005
+Kauf
+Total USD 2.56
+Zu Ihren Lasten USD 2.56
+Titel Börse
+EXAMPLE CORP ORD ISIN: US0378331005 NASDAQ New York
+Am 25.11.2026 haben wir folgende Transaktionen vorgenommen:
+Anzahl Preis Betrag
+0.0323 79.3599 USD 2.56
+Swissquote Bank AG`;
+
+  it("reads a fractional buy with the totals first", () => {
+    expect(parseTradeNotice(FRACTION)).toMatchObject({ type: "buy", date: "2026-11-25", quantity: 0.0323, price: 79.3599, fees: 0, currency: "USD" });
+  });
+
+  it("reads a sell whose heading stands alone", () => {
+    expect(parseTradeNotice(FRACTION.replace("\nKauf\n", "\nVerkauf\n").replace("Zu Ihren Lasten USD 2.56", "Zu Ihren Gunsten USD 2.50"))).toMatchObject({
+      type: "sell",
+      fees: 0.06,
+    });
+  });
+
+  it("leaves account statements alone", () => {
+    expect(parseTradeNotice("Ihr Kontoauszug\nKontoauszug vom 01.11.2026 bis 30.11.2026\nDividende ISIN: CH0025238863 CHF 12.00")).toBeNull();
+  });
+});

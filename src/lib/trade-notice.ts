@@ -60,9 +60,12 @@ function amountAfter(text: string, label: string): { currency: string; amount: n
 const round = (n: number, digits: number) => Math.round(n * 10 ** digits) / 10 ** digits;
 
 function detectType(text: string): NoticeDraft["type"] {
-  // The heading names the kind of notice; the order sentence confirms it for trades.
-  if (/\b(Kauf|Buy)\b\s*\*?\s*(Unsere Referenz|Our reference)|Kaufauftrag|buy order/i.test(text)) return "buy";
-  if (/\b(Verkauf|Sell)\b\s*\*?\s*(Unsere Referenz|Our reference)|Verkaufsauftrag|sell order/i.test(text)) return "sell";
+  // The heading names the kind of notice: "Börsentransaktion: Kauf", "Kauf * Unsere Referenz …", or for a fractional
+  // share "Kauf" alone on its line. The order sentence confirms it for whole shares.
+  const heading = (kind: string) =>
+    new RegExp(`(?:Transaktion|Transaction):\\s*${kind}\\b|\\b${kind}\\b\\s*\\*?\\s*(?:Unsere Referenz|Our reference)|^\\s*${kind}\\s*\\*?\\s*$`, "im");
+  if (heading("(?:Kauf|Buy)").test(text) || /Kaufauftrag|buy order/i.test(text)) return "buy";
+  if (heading("(?:Verkauf|Sell)").test(text) || /Verkaufsauftrag|sell order/i.test(text)) return "sell";
   if (/\b(Dividende|Dividend|Kapitalgewinn|Capital Gain)\b/i.test(text)) return "dividend";
   return undefined;
 }
@@ -157,7 +160,8 @@ function trade(text: string): Partial<NoticeDraft> {
     if (converted?.amount) fees = round((Math.abs(settled.amount - converted.amount) * total.amount) / converted.amount, 2);
   }
   return {
-    date: dateAfter(text, String.raw`(?:auftrag vom|order of)`),
+    // "Gemäss Ihrem Kaufauftrag vom …", or for a fractional share "Am … haben wir".
+    date: dateAfter(text, String.raw`(?:auftrag vom|order of|(?:^|\n)(?:Am|On))`),
     quantity,
     price,
     fees,
@@ -188,6 +192,8 @@ function dividend(text: string): Partial<NoticeDraft> {
 /** What a notice says, or null when the text holds nothing a transaction could be filled with. */
 export function parseTradeNotice(text: string): NoticeDraft | null {
   const normalized = text.replace(/\r/g, "").replace(/[ \t]+/g, " ");
+  // An account statement lists many bookings; it isn't one notice.
+  if (/^(?:Ihr )?Kontoauszug\b|^(?:Your )?(?:Account|Transaction) statement\b/im.test(normalized)) return null;
   const type = detectType(normalized);
   const details = type === "dividend" ? dividend(normalized) : type ? trade(normalized) : {};
   const bank = /\bYuh\b/i.test(normalized) ? "Yuh" : /Swissquote/i.test(normalized) ? "Swissquote" : undefined;
