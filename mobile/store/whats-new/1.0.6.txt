@@ -1,0 +1,1 @@
+Transaktion aus Beleg ausfüllen: Wähle beim Erfassen einen Screenshot oder ein PDF eines Transaktionsbelegs von Swissquote oder Yuh. fnnzhrn liest Art, Datum, Titel, Anzahl, Kurs und Gebühren aus und füllt das Formular vor. Du prüfst die Werte und erfasst die Transaktion wie gewohnt.
