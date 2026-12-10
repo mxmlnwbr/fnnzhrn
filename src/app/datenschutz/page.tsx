@@ -32,6 +32,7 @@ const SECTIONS: LegalSection[] = [
     paragraphs: [
       "Was du in Depot und Finanzen einträgst, speichern wir in deinem Konto: Transaktionen und Positionen, Bargeld, Einkommen, Fixkosten, Budgets und Ausgaben. Diese Daten brauchen wir nur, um sie dir anzuzeigen und auszuwerten. Andere Mitglieder sehen sie nicht.",
       "Kurse und Firmenangaben holt der Server bei Yahoo Finance. Dabei gehen nur Ticker-Symbole hinaus, keine Angaben über dich.",
+      "Lädst du einen Bankbeleg hoch (PDF oder Screenshot), liest ihn unser Server, um das Formular auszufüllen. Der Beleg wird dabei weder gespeichert noch an Dritte weitergegeben; nur die ISIN geht an Yahoo Finance, um den Ticker zu finden.",
       "Das Widget auf dem Home-Bildschirm bekommt von der App nur den Betrag des Tagesbudgets. Er bleibt auf deinem Gerät.",
     ],
   },

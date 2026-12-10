@@ -17,22 +17,22 @@ The Depot used to be a separate repository on `depot.fnnzhrn.ch`. Its full histo
 ## Getting started
 
 ```bash
-npm install
+pnpm install
 cp .env.example .env.local   # fill in, see "Sign-in" below
-npm run dev                  # http://localhost:3000
+pnpm dev                  # http://localhost:3000
 ```
 
-Or, with the [Infisical CLI](https://infisical.com/docs/cli/overview) and access to the fnnzhrn project (linked in `.infisical.yaml`, environment `dev`), skip `.env.local`: `npm run dev:local` loads the secrets from Infisical and serves https://localhost:3000 with a self-signed certificate, which the Revolut callback needs. It points `BETTER_AUTH_URL` at localhost, so sign-in works there. The database is the live one.
+Or, with the [Infisical CLI](https://infisical.com/docs/cli/overview) and access to the fnnzhrn project (linked in `.infisical.yaml`, environment `dev`), skip `.env.local`: `pnpm dev:local` loads the secrets from Infisical and serves https://localhost:3000 with a self-signed certificate, which the Revolut callback needs. It points `BETTER_AUTH_URL` at localhost, so sign-in works there. The database is the live one.
 
 | Command             | Description                   |
 | ------------------- | ----------------------------- |
-| `npm run dev`       | Start the dev server          |
-| `npm run dev:local` | Dev server on https://localhost:3000 with the secrets from Infisical |
-| `npm run build`     | Production build              |
-| `npm start`         | Serve the production build    |
-| `npm test`          | Unit tests (Vitest)           |
-| `npm run lint`      | ESLint                        |
-| `npm run typecheck` | TypeScript type check         |
+| `pnpm dev`       | Start the dev server          |
+| `pnpm dev:local` | Dev server on https://localhost:3000 with the secrets from Infisical |
+| `pnpm build`     | Production build              |
+| `pnpm start`         | Serve the production build    |
+| `pnpm test`          | Unit tests (Vitest)           |
+| `pnpm lint`      | ESLint                        |
+| `pnpm typecheck` | TypeScript type check         |
 
 ## How it works
 
@@ -54,6 +54,7 @@ src/
     api/budget             The signed-in user's financial overview
     api/bank, bank/callback, bank/sync  Revolut through the owner's Enable Banking app (see Finanzen → Owner extras)
     api/push               The app's push token, to wake it when the budget changes (widget)
+    api/notice             Reads an uploaded trade or dividend notice (PDF or screenshot) to pre-fill the transaction form
     assistant/embed        The assistant chat alone, for the Cockpit's iframe (/assistant redirects to /depot)
     api/assistant/chat     Answers a question with the user's own Claude API key, streamed
     api/assistant/key      Connects or removes the key; reports what the assistant has cost
@@ -101,6 +102,7 @@ Setting it back to `false` locks the account out on its next request. The column
 - **Several depots**: keep each broker account (or any other split) as its own depot, with its own transactions, cash accounts, base currency and targets. Switch, add, rename and delete depots from the menu under the title. Export and Import work on the depot shown. **All depots** adds them up into one view with its own base currency and rebalance targets; transactions and cash are edited in their own depot, and changing a position's asset class there changes it in every depot.
 - Record **buy**, **sell** and **dividend** transactions, with fees and withholding tax, and **custody fees** (Depotgebühren) charged for the account. Custody fees count against total return and show in the fees card; Swissquote imports bring them in too. Symbol search runs against Yahoo Finance, so SIX tickers like `NESN.SW` and `NOVN.SW` work, as do US, LSE and XETRA ones.
 - **Holdings** show average cost, the current price, today's change, market value, unrealized P/L and portfolio weight.
+- **Fill in from a notice**: upload a Swissquote or Yuh trade or dividend notice (the PDF, or a screenshot of it) and the form fills in type, date, ticker, quantity, price and fees, to check before saving. Both banks' notices come from Swissquote Bank in one layout, German or English (`src/lib/trade-notice.ts`). The server reads the PDF's text, or a screenshot with Tesseract OCR, in memory and keeps nothing (`/api/notice`); Tesseract loads its language models from its CDN on first use. The ISIN becomes a Yahoo ticker in the trade's currency; an OCR misreading of the ISIN is repaired by its check digit. Fees are the difference between the trade's total and what was booked, so a used trading credit is netted out; settled in francs, they are converted back to the trade's currency. Options and crypto notices fill in only type and date.
 - **Import from your bank**: Swissquote transaction exports and Yuh activity exports (CSV) become transactions and dividends, with tickers checked against Yahoo Finance. A report after each import lists anything that didn't come through. Yuh exports have no balances, so add Yuh cash by hand.
 - **Cash accounts** track your liquidity: add each bank or broker account with its currency and current balance, and edit the balance when it changes. Balances are converted to the base currency and added to your net worth. Importing a Swissquote CSV fills in the account's latest cash balance per currency.
 - **Summary cards** show net worth (shares plus cash), today's change, unrealized P/L, and total return (unrealized + realized + dividends).

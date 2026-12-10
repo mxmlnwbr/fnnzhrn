@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BASE_CURRENCIES } from "@/lib/currency";
+import { noticeFields, type NoticeResult } from "@/lib/notice-fill";
 import { isImported } from "@/lib/swissquote";
 import type { Transaction, TransactionType } from "@/lib/types";
 import { buttonClass, Card, inputClass, primaryButtonClass } from "./ui";
@@ -50,6 +51,32 @@ export function TransactionForm({
   }, [editingId]);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [showResults, setShowResults] = useState(false);
+  /** Reading an uploaded notice: busy, what it filled in (to check), or why it failed. */
+  const [notice, setNotice] = useState<{ busy?: boolean; filled?: ReturnType<typeof noticeFields>; error?: string } | null>(null);
+
+  /** Sends a notice (PDF or screenshot) to be read, and fills the form with what it says; saving stays with the user. */
+  async function readNotice(file: File) {
+    setNotice({ busy: true });
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const res = await fetch("/api/notice", { method: "POST", body });
+      const data = (await res.json().catch(() => ({}))) as NoticeResult & { error?: string };
+      if (!res.ok) throw new Error(data.error ?? `Fehler ${res.status}`);
+      const filled = noticeFields(data);
+      const f = filled.fields;
+      setType(f.type);
+      setSymbol(f.symbol);
+      setShowResults(false);
+      if (f.date) setDate(f.date);
+      setQuantity(text(f.quantity));
+      setPrice(f.price === undefined ? "" : String(f.price));
+      setFees(text(f.fees));
+      setNotice({ filled });
+    } catch (error) {
+      setNotice({ error: (error as Error).message });
+    }
+  }
 
   useEffect(() => {
     const q = symbol.trim();
@@ -105,6 +132,34 @@ export function TransactionForm({
     <div ref={root}>
       <Card title={editing ? "Transaktion bearbeiten" : "Transaktion erfassen"}>
         <form onSubmit={submit} className="grid grid-cols-2 gap-3">
+          {!editing && (
+            <div className="col-span-2 space-y-2">
+              <label className={`${buttonClass} flex w-full cursor-pointer justify-center ${notice?.busy ? "opacity-60" : ""}`}>
+                {notice?.busy ? "Beleg wird gelesen …" : "Aus Beleg ausfüllen (PDF oder Screenshot)"}
+                <input
+                  type="file"
+                  accept="application/pdf,image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  disabled={notice?.busy}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) void readNotice(file);
+                  }}
+                />
+              </label>
+              {notice?.filled && (
+                <p className="rounded-md bg-sky-50 px-2 py-1.5 text-xs text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+                  Aus dem Beleg ausgefüllt{notice.filled.source ? ` (${notice.filled.source})` : ""}. Bitte prüfen und dann erfassen.
+                  {notice.filled.missing.length > 0 && ` Nicht gefunden: ${notice.filled.missing.join(", ")}.`}
+                  {notice.filled.currency && ` Beträge in ${notice.filled.currency}.`}
+                </p>
+              )}
+              {notice?.error && (
+                <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">{notice.error}</p>
+              )}
+            </div>
+          )}
           {!isFee && (
             <label className="relative col-span-2 text-xs text-zinc-500">
               Symbol (Yahoo-Ticker, z. B. NESN.SW, AAPL)

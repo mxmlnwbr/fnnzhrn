@@ -77,7 +77,15 @@
           "enableBackgroundRemoteNotifications": true
         }
       ],
-      "expo-background-task"
+      "expo-background-task",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "fnnzhrn liest einen Screenshot eines Bankbelegs, um eine Transaktion auszufüllen.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
