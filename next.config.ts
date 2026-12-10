@@ -4,8 +4,14 @@ import { syncConfigured } from "./src/lib/env";
 const nextConfig: NextConfig = {
   // Tells the browser whether to offer sign-in; only this flag is exposed, never the settings themselves.
   env: { NEXT_PUBLIC_SYNC_ENABLED: syncConfigured() ? "1" : "" },
-  // The Cockpit route reads its HTML file at runtime.
-  outputFileTracingIncludes: { "/cockpit": ["./src/app/cockpit/cockpit.html"] },
+  // Tesseract (OCR of uploaded notices) starts its own worker thread from files in its package, so it stays outside the bundle.
+  serverExternalPackages: ["tesseract.js"],
+  outputFileTracingIncludes: {
+    // The Cockpit route reads its HTML file at runtime.
+    "/cockpit": ["./src/app/cockpit/cockpit.html"],
+    // Tesseract picks its WebAssembly build at runtime, which file tracing can't follow.
+    "/api/notice": ["./node_modules/.pnpm/tesseract.js-core@*/node_modules/tesseract.js-core/*.js", "./node_modules/.pnpm/tesseract.js@*/node_modules/tesseract.js/src/**/*"],
+  },
   async redirects() {
     return [
       // The tracker used to live on its own subdomain. API paths keep their path, so sign-in links

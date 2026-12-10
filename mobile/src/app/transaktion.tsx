@@ -1,7 +1,10 @@
 import { parseAmount } from "@core/budget";
+import { noticeFields, type NoticeResult } from "@core/notice-fill";
 import { BASE_CURRENCIES } from "@core/currency";
 import { ALL_DEPOTS_ID } from "@core/sync";
 import type { DepotStore, TransactionType } from "@core/types";
+import { getDocumentAsync } from "expo-document-picker";
+import { launchImageLibraryAsync } from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
@@ -19,7 +22,7 @@ import {
 
 import { DateField } from "@/components/DateField";
 import { Button, Card, Segmented } from "@/components/ui";
-import { ApiError, getJson } from "@/lib/api";
+import { ApiError, getJson, postForm } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { addTransaction, isoDate, loadStore, newId } from "@/lib/depot";
 import { useColors, type Palette } from "@/lib/theme";
@@ -68,6 +71,48 @@ export default function TransactionScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const priceRef = useRef<TextInputInstance>(null);
+  /** Reading a notice: busy, what it filled in (to check), or why it failed. */
+  const [notice, setNotice] = useState<{ busy?: boolean; filled?: ReturnType<typeof noticeFields>; error?: string } | null>(null);
+
+  /**
+   * Picks a notice, a PDF from Files or a screenshot from Photos, has the server read it and fills the form; saving
+   * stays with the user. Photos are sent as JPEG, which the server reads (iPhone screenshots are PNG, photos HEIC).
+   */
+  async function readNotice(from: "files" | "photos") {
+    let file: { uri: string; name: string; mimeType?: string | null };
+    if (from === "files") {
+      const picked = await getDocumentAsync({ type: ["application/pdf", "image/png", "image/jpeg", "image/webp"], copyToCacheDirectory: true });
+      if (picked.canceled) return;
+      file = picked.assets[0];
+    } else {
+      const picked = await launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.9 });
+      if (picked.canceled) return;
+      const image = picked.assets[0];
+      const mimeType = image.mimeType === "image/png" ? "image/png" : "image/jpeg";
+      file = { uri: image.uri, name: image.fileName ?? (mimeType === "image/png" ? "beleg.png" : "beleg.jpg"), mimeType };
+    }
+    setNotice({ busy: true });
+    try {
+      const form = new FormData();
+      // React Native sends a file given as { uri, name, type }.
+      form.append("file", { uri: file.uri, name: file.name, type: file.mimeType ?? "application/pdf" } as unknown as Blob);
+      const result = await postForm<NoticeResult>("/api/notice", form);
+      const filled = noticeFields(result);
+      const f = filled.fields;
+      setType(f.type);
+      setSymbol(f.symbol);
+      setPicked(result.ticker ? { symbol: result.ticker, name: result.draft.name ?? "", exchange: "" } : null);
+      setResults([]);
+      if (f.date) setDate(new Date(`${f.date}T12:00:00`));
+      setQuantity(f.quantity === undefined ? "" : String(f.quantity));
+      setPrice(f.price === undefined ? "" : String(f.price));
+      setFees(f.fees === undefined ? "" : String(f.fees));
+      setNotice({ filled });
+    } catch (e) {
+      setNotice({ error: (e as Error).message });
+      if (e instanceof ApiError && e.status === 401) authClient.signOut();
+    }
+  }
 
   useEffect(() => {
     loadStore()
@@ -169,6 +214,23 @@ export default function TransactionScreen() {
               />
             </Field>
           )}
+
+          <View style={styles.noticeButtons}>
+            <View style={styles.noticeButton}>
+              <Button title={notice?.busy ? "Wird gelesen …" : "Screenshot wählen"} onPress={() => readNotice("photos")} busy={notice?.busy} variant="secondary" />
+            </View>
+            <View style={styles.noticeButton}>
+              <Button title="PDF-Beleg wählen" onPress={() => readNotice("files")} busy={notice?.busy} variant="secondary" />
+            </View>
+          </View>
+          {notice?.filled && (
+            <Text style={[styles.hint, { color: colors.muted }]}>
+              Aus dem Beleg ausgefüllt{notice.filled.source ? ` (${notice.filled.source})` : ""}. Bitte prüfen und dann erfassen.
+              {notice.filled.missing.length > 0 ? ` Nicht gefunden: ${notice.filled.missing.join(", ")}.` : ""}
+              {notice.filled.currency ? ` Beträge in ${notice.filled.currency}.` : ""}
+            </Text>
+          )}
+          {notice?.error && <Text style={[styles.hint, { color: colors.warn }]}>{notice.error}</Text>}
 
           <Segmented options={TYPES} value={type} onChange={setType} />
 
@@ -349,6 +411,8 @@ const styles = StyleSheet.create({
   field: { gap: 6 },
   label: { fontSize: 13 },
   hint: { fontSize: 13 },
+  noticeButtons: { flexDirection: "row", gap: 8 },
+  noticeButton: { flex: 1 },
   input: { height: 46, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, fontSize: 17 },
   number: { textAlign: "right", fontVariant: ["tabular-nums"] },
   row: { flexDirection: "row", gap: 8 },

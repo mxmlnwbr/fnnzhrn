@@ -22,6 +22,8 @@
     "recharts": "^3.10.1",
     "resend": "^6.32.1",
     "server-only": "^0.0.1",
+    "tesseract.js": "^7.0.0",
+    "unpdf": "^3.0.0",
     "yahoo-finance2": "^4.0.2"
   },
   "devDependencies": {

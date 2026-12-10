@@ -33,12 +33,20 @@ export function postJson<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
 }
 
+/** POSTs a form with a file, e.g. a notice to `/api/notice`; fetch sets the multipart boundary itself. */
+export function postForm<T>(path: string, form: FormData): Promise<T> {
+  return request<T>(path, { method: "POST", body: form });
+}
+
 /** DELETEs with a JSON body, e.g. `{ token }` to `/api/push`. */
 export function deleteJson<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, { method: "DELETE", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
 }
 
-async function request<T>(path: string, init: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  init: { method?: string; body?: string | FormData; headers?: Record<string, string> } = {},
+): Promise<T> {
   const cookie = await authClient.getCookie();
   let res: Response;
   try {
