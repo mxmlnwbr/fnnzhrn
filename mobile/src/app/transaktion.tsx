@@ -4,6 +4,7 @@ import { BASE_CURRENCIES } from "@core/currency";
 import { ALL_DEPOTS_ID } from "@core/sync";
 import type { DepotStore, TransactionType } from "@core/types";
 import { getDocumentAsync } from "expo-document-picker";
+import { File } from "expo-file-system";
 import { launchImageLibraryAsync } from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -94,8 +95,10 @@ export default function TransactionScreen() {
     setNotice({ busy: true });
     try {
       const form = new FormData();
-      // React Native sends a file given as { uri, name, type }.
-      form.append("file", { uri: file.uri, name: file.name, type: file.mimeType ?? "application/pdf" } as unknown as Blob);
+      // Expo's fetch (the global fetch since SDK 58) can't send React Native's { uri, name, type } file parts and throws;
+      // it sends a part that has `bytes()`, with `name` and `type` as filename and content type.
+      const bytes = () => new File(file.uri).bytes();
+      form.append("file", { name: file.name, type: file.mimeType ?? "application/pdf", bytes } as unknown as Blob);
       const result = await postForm<NoticeResult>("/api/notice", form);
       const filled = noticeFields(result);
       const f = filled.fields;
