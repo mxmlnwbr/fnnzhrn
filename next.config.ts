@@ -9,8 +9,14 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     // The Cockpit route reads its HTML file at runtime.
     "/cockpit": ["./src/app/cockpit/cockpit.html"],
-    // Tesseract picks its WebAssembly build at runtime, which file tracing can't follow.
-    "/api/notice": ["./node_modules/.pnpm/tesseract.js-core@*/node_modules/tesseract.js-core/*.js", "./node_modules/.pnpm/tesseract.js@*/node_modules/tesseract.js/src/**/*"],
+    // Tesseract picks its WebAssembly build at runtime and its worker thread loads its own dependencies (bmp-js, …),
+    // which file tracing can't follow. Without them the worker crashes and the request hangs until it times out.
+    "/api/notice": [
+      "./node_modules/.pnpm/tesseract.js-core@*/node_modules/tesseract.js-core/*.js",
+      "./node_modules/.pnpm/tesseract.js@*/node_modules/tesseract.js/src/**/*",
+      // Through the links pnpm puts next to tesseract.js, so the worker finds them where Node looks.
+      "./node_modules/.pnpm/tesseract.js@*/node_modules/{bmp-js,is-url,regenerator-runtime,wasm-feature-detect,tesseract.js-core}/**/*",
+    ],
   },
   async redirects() {
     return [
