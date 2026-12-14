@@ -1,0 +1,1 @@
+Belege einlesen funktioniert wieder: Screenshots und PDF-Belege werden beim Erfassen einer Transaktion wieder ausgelesen, statt mit «Keine Verbindung» abzubrechen.
