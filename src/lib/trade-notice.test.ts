@@ -148,6 +148,24 @@ describe("parseTradeNotice", () => {
     });
   });
 
+  it("takes both US withholding taxes from a screenshot, even when OCR misreads a line", () => {
+    const screenshot = `Dividende Unsere Referenz: 1233312598
+ALPHABET CL C ORD ISIN: US02079K1079 33
+Ausführungsdatum 07.12.2026
+Valutadatum 14.12.2026
+Anzahl 33
+Dividende pro Aktie USD 0.22
+Bezeichnung Währung
+Betrag USD
+7.26
+Quellensteuer 15.00% (US) USD 1.09
+Wechselkurs USD/CHF 0.86449
+Zusätzlicher Steuerrückbehalt 15% USO 1.09
+Total USD 5.08
+Swissquote Bank AG`;
+    expect(parseTradeNotice(screenshot)).toMatchObject({ type: "dividend", quantity: 33, price: 7.26, fees: 2.18, currency: "USD" });
+  });
+
   it("averages the price of an order filled in parts", () => {
     const split = SWISSQUOTE_BUY.replace("20 92.5 CHF 1'850.00", "15 92.4 CHF 1'386.00\n5 92.8 CHF 464.00");
     expect(parseTradeNotice(split)).toMatchObject({ quantity: 20, price: 92.5, fees: 12.25 });

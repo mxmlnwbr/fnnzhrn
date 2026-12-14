@@ -50,11 +50,11 @@ function dateAfter(text: string, label: string): string | undefined {
 }
 
 /** The first "<label> … CUR 1'234.50" after a label, with where it stands in the text. */
-function amountAfter(text: string, label: string): { currency: string; amount: number; index: number } | undefined {
+function amountAfter(text: string, label: string): { currency: string; amount: number; index: number; end: number } | undefined {
   const m = new RegExp(`${label}[^\\n\\d]*?(${CURRENCY})\\s*(${NUMBER})`, "i").exec(text);
   if (!m) return undefined;
   const amount = noticeNumber(m[2]);
-  return Number.isFinite(amount) ? { currency: m[1], amount, index: m.index } : undefined;
+  return Number.isFinite(amount) ? { currency: m[1], amount, index: m.index, end: m.index + m[0].length } : undefined;
 }
 
 const round = (n: number, digits: number) => Math.round(n * 10 ** digits) / 10 ** digits;
@@ -173,13 +173,16 @@ function dividend(text: string): Partial<NoticeDraft> {
   const shares = new RegExp(`^(?:Anzahl|Quantity)\\s+(${NUMBER})\\s*$`, "im").exec(text);
   const gross = amountAfter(text, String.raw`(?:^|\n)(?:Betrag|Amount)\b`);
   const net = amountAfter(text, String.raw`\bTotal\b`);
-  // Withholding taxes are the amounts in the dividend's currency between the gross amount and the total; the total
-  // itself may be converted into another currency.
-  const between = gross && net ? text.slice(gross.index, net.index) : "";
-  const taxes = gross
-    ? [...between.matchAll(new RegExp(`\\b${gross.currency}\\s*(${NUMBER})`, "g"))].slice(1).map((m) => noticeNumber(m[1]))
-    : [];
-  const fees = taxes.length ? round(taxes.reduce((s, n) => s + n, 0), 2) : gross && net && gross.currency === net.currency ? round(gross.amount - net.amount, 2) : undefined;
+  // Withholding taxes (Swissquote takes two on US shares: "Quellensteuer" and "Zusätzlicher Steuerrückbehalt"). With
+  // the total in the dividend's currency they are simply gross less total, however OCR split the table's lines. A
+  // total converted into another currency leaves the amounts in the dividend's currency after the gross amount.
+  let fees: number | undefined;
+  if (gross && net && gross.currency === net.currency) fees = round(gross.amount - net.amount, 2);
+  else if (gross) {
+    const between = net ? text.slice(gross.end, net.index) : "";
+    const taxes = [...between.matchAll(new RegExp(`\\b${gross.currency}\\s*(${NUMBER})`, "g"))].map((m) => noticeNumber(m[1]));
+    if (taxes.length) fees = round(taxes.reduce((s, n) => s + n, 0), 2);
+  }
   return {
     date: dateAfter(text, String.raw`(?:Ausführungsdatum|Execution date|Payment date|Valutadatum|Value date)`),
     quantity: shares ? noticeNumber(shares[1]) : undefined,
