@@ -1,4 +1,5 @@
 import "server-only";
+import { getCache } from "@vercel/functions";
 import { requireUser } from "@/lib/auth";
 
 const BROWSER_UA =
@@ -7,26 +8,50 @@ const BROWSER_UA =
 export type FetchOptions = {
   headers?: Record<string, string>;
   timeout?: number;
-  /** Seconds Next.js keeps the upstream response in its data cache. */
+  /** Seconds the upstream response is kept in Vercel's Runtime Cache. */
   revalidate?: number;
 };
 
+/**
+ * Not Next.js's data cache (`next: { revalidate }`): it refreshes a stale entry in the background without the
+ * request's signal, so a hanging source kept the function running until its 60 s limit. The Runtime Cache is
+ * shared by all instances in a region; items over 2 MB are not stored and are fetched every time.
+ */
+const cacheKey = (url: string) => `cockpit:${url}`;
+
+async function cached(url: string): Promise<string | null> {
+  try {
+    const value = await getCache().get(cacheKey(url));
+    return typeof value === "string" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchText(url: string, { headers = {}, timeout = 12000, revalidate = 0 }: FetchOptions = {}) {
+  if (revalidate > 0) {
+    const hit = await cached(url);
+    if (hit !== null) return hit;
+  }
   const host = new URL(url).host;
   let res: Response;
+  let text: string;
   try {
     res = await fetch(url, {
       headers: { "User-Agent": BROWSER_UA, ...headers },
       signal: AbortSignal.timeout(timeout),
-      next: { revalidate },
+      cache: "no-store",
     });
+    // The timeout also covers reading the body.
+    text = await res.text();
   } catch (e) {
     // The tiles show these messages as they are.
     const name = (e as Error).name;
     throw new Error(name === "TimeoutError" || name === "AbortError" ? `Quelle antwortet nicht (${host})` : `Quelle nicht erreichbar (${host})`);
   }
   if (!res.ok) throw new Error(`Quelle antwortet mit ${res.status} (${host})`);
-  return res.text();
+  if (revalidate > 0) await getCache().set(cacheKey(url), text, { ttl: revalidate }).catch(() => undefined);
+  return text;
 }
 
 export async function fetchJson<T = unknown>(url: string, opts: FetchOptions = {}): Promise<T> {
